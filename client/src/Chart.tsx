@@ -45,6 +45,9 @@ export default function Chart({ symbol, tf, ind, position }: { symbol: string; t
       rightPriceScale: { borderColor: '#2a2e39' },
       timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false },
       crosshair: { mode: 0 },
+      // On a phone, an up/down swipe over the chart must scroll the page (otherwise the order ticket below is out of reach).
+      // Sideways swipes still move the chart, and pinch still zooms.
+      handleScroll: { vertTouchDrag: false },
     });
     const candle = chart.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, borderVisible: false });
     const vol = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false });

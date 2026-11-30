@@ -52,20 +52,20 @@ export default function App() {
   const openChart = (sym: string) => { setSymbol(sym); setTab('trade'); };
 
   return (
-    <div className={`mx-auto p-3 pb-24 ${tab === 'trade' ? 'max-w-[1700px]' : 'max-w-3xl'}`}>
-      <header className="mb-4 flex items-center justify-between">
+    <div className={`mx-auto p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] ${tab === 'trade' ? 'max-w-[1700px]' : 'max-w-3xl'}`}>
+      <header className="mb-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 text-sm font-black text-white shadow-lg shadow-sky-900/40">IQ</div>
           <div>
             <h1 className="text-lg font-extrabold leading-none tracking-tight">Stock <span className="text-sky-400">IQ</span></h1>
-            <div className="mt-0.5 text-[10px] uppercase tracking-widest text-slate-500">Intraday · Large caps (Nifty 100)</div>
+            <div className="mt-0.5 hidden text-[10px] uppercase tracking-widest text-slate-500 sm:block">Intraday · Large caps (Nifty 100)</div>
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs">
           <span className={`rounded-full px-3 py-1 font-bold tracking-wide ${s?.mode === 'real' ? 'bg-red-500/20 text-red-400 ring-1 ring-red-500/40' : 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/30'}`}>
             {s?.mode === 'real' ? 'REAL MONEY' : 'PAPER'}
           </span>
-          <span className="flex items-center gap-1.5 rounded-full bg-slate-900 px-2.5 py-1 text-slate-400">
+          <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-900 px-2.5 py-1 text-slate-400">
             <span className="relative flex h-2 w-2">
               {connected && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-60" />}
               <span className={`relative inline-flex h-2 w-2 rounded-full ${connected ? 'bg-green-400' : 'bg-red-500'}`} />
@@ -94,11 +94,11 @@ export default function App() {
       )}
       {!s && tab === 'auto' && <p className="text-slate-400">Connecting to server…</p>}
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-800 bg-slate-950/90 backdrop-blur">
+      <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-800 bg-slate-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         {NAV.map(([t, icon, label]) => (
           <button key={t} onClick={() => setTab(t)}
-            className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] transition-colors ${tab === t ? 'text-sky-400' : 'text-slate-500 hover:text-slate-300'}`}>
-            {tab === t && <span className="absolute inset-x-6 top-0 h-0.5 rounded-b bg-sky-400" />}
+            className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 whitespace-nowrap py-2 text-[10px] tracking-tight sm:text-[11px] sm:tracking-normal transition-colors ${tab === t ? 'text-sky-400' : 'text-slate-500 hover:text-slate-300'}`}>
+            {tab === t && <span className="absolute inset-x-3 top-0 h-0.5 rounded-b bg-sky-400" />}
             <span className="text-base leading-none">{icon}</span>
             {label}
           </button>

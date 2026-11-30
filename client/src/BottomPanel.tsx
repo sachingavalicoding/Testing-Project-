@@ -17,13 +17,13 @@ export default function BottomPanel({ status, onSelect }: { status?: Status; onS
 
   return (
     <div className="rounded-lg bg-slate-900">
-      <div className="flex border-b border-slate-800 text-sm">
+      <div className="flex overflow-x-auto whitespace-nowrap border-b border-slate-800 text-sm">
         {([['positions', `Positions (${positions.length})`], ['orders', `Waiting orders (${pending.length})`], ['trades', 'Today'], ['log', 'Log']] as [Tab, string][]).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`px-3 py-2 ${tab === k ? 'border-b-2 border-sky-500 text-sky-400' : 'text-slate-400'}`}>{l}</button>
         ))}
       </div>
       {err && <div className="m-2 rounded bg-red-900/60 p-2 text-sm">{err}</div>}
-      <div className="max-h-64 overflow-auto p-2 text-sm">
+      <div className="max-h-64 overflow-auto overscroll-contain p-2 text-sm">
         {tab === 'positions' && (positions.length === 0 ? <p className="p-1 text-slate-500">No open positions.</p> : (
           <table className="num w-full">
             <thead className="text-xs text-slate-500"><tr><td>Share</td><td className="px-1.5 text-right">Qty</td><td className="px-1.5 text-right">In</td><td className="px-1.5 text-right">Now</td><td className="px-1.5 text-right">Stop</td><td className="px-1.5 text-right">P&L</td><td /></tr></thead>

@@ -27,3 +27,9 @@ button:active:not(:disabled) { transform: scale(.98); }
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 .num { font-variant-numeric: tabular-nums; }
+
+/* Phones: 16px text in boxes stops iPhone Safari from zooming in when you tap a box; no grey flash on tap. */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
