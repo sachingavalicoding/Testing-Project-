@@ -7,7 +7,7 @@ import { UNIVERSES } from '../universe/index.ts';
 import { ablation, clone, optimize, type AblationRow, type EvalResult, type OptimizeResult, type RoundLog } from './optimize.ts';
 import { importHistory, recordStore } from './recorder.ts';
 import { buildReport } from './report.ts';
-import { ReplayRun, type DayData } from './replay.ts';
+import { parseCustom, ReplayRun, type DayData, type ReplayCustom } from './replay.ts';
 
 export interface LabDeps {
   db: Db;
@@ -50,13 +50,15 @@ interface Job<T> {
 /** Plays one saved day at a chosen speed. A simulated minute lasts 60 s divided by the speed. 0 = as fast as possible. */
 class ReplayController {
   run?: ReplayRun;
+  custom?: ReplayCustom;
   speed = 10;
   paused = false;
   private token = 0;
 
-  start(day: DayData, settings: AppSettings, speed: number): void {
+  start(day: DayData, settings: AppSettings, speed: number, custom?: ReplayCustom): void {
     this.stop();
-    this.run = new ReplayRun(day, settings);
+    this.custom = custom;
+    this.run = new ReplayRun(day, settings, { custom });
     this.speed = speed;
     this.paused = false;
     void this.loop(++this.token);
@@ -88,7 +90,7 @@ class ReplayController {
 
   state() {
     if (!this.run) return { active: false };
-    return { active: true, speed: this.speed, paused: this.paused, ...this.run.snapshot() };
+    return { active: true, speed: this.speed, paused: this.paused, custom: this.custom, ...this.run.snapshot() };
   }
 }
 
@@ -126,13 +128,15 @@ export function registerLab(app: FastifyInstance, deps: LabDeps): void {
   app.get('/api/lab/import', async () => importJob);
 
   // ----- replay a saved day -----
-  app.post<{ Body: { day?: string; speed?: number } }>('/api/lab/replay', async (req, reply) => {
+  app.post<{ Body: { day?: string; speed?: number; lastEntry?: string; ladder?: Array<{ at: number; lock: number }>; stopLoss?: number } }>('/api/lab/replay', async (req, reply) => {
     const day = req.body?.day;
+    let custom: ReplayCustom;
+    try { custom = parseCustom(req.body); } catch (e) { return reply.code(400).send(fail((e as Error).message)); }
     if (!day) return reply.code(400).send(fail('Pick a day'));
     const data = db.loadDay(day);
     if (data.size < 20) return reply.code(400).send(fail('That day has too few saved shares to replay'));
     const speed = [0, 1, 2, 5, 10, 25, 50].includes(Number(req.body?.speed)) ? Number(req.body?.speed) : 10;
-    replay.start({ day, symbols: data }, deps.settings.get(), speed);
+    replay.start({ day, symbols: data }, deps.settings.get(), speed, custom);
     return { ok: true };
   });
   app.post<{ Body: { action: 'pause' | 'resume' | 'stop' | 'speed'; speed?: number } }>('/api/lab/replay/control', async (req, reply) => {

@@ -107,10 +107,19 @@ function ReplayView({ days }: { days?: Days }) {
   const [day, setDay] = useState('');
   const [speed, setSpeed] = useState(10);
   const [err, setErr] = useState<string>();
+  const [lastEntry, setLastEntry] = useState('');
+  const [stopLoss, setStopLoss] = useState('');
+  const [ladder, setLadder] = useState<Array<{ at: string; lock: string }>>([]);
   const st = useLoop<ReplayState>('/api/lab/replay', 800);
   useEffect(() => { if (!day && days?.learnable.length) setDay(days.learnable[days.learnable.length - 1]); }, [days, day]);
   const ctl = (action: string, sp?: number) => call('/api/lab/replay/control', { action, speed: sp }).catch((e: Error) => setErr(e.message));
-  const start = () => { setErr(undefined); call('/api/lab/replay', { day, speed }).catch((e: Error) => setErr(e.message)); };
+  const start = () => {
+    setErr(undefined);
+    const rungs = ladder.filter((r) => r.at !== '' || r.lock !== '').map((r) => ({ at: Number(r.at), lock: Number(r.lock) }));
+    call('/api/lab/replay', { day, speed, lastEntry, stopLoss: stopLoss === '' ? undefined : Number(stopLoss), ladder: rungs }).catch((e: Error) => setErr(e.message));
+  };
+  const setRung = (i: number, k: 'at' | 'lock', v: string) => setLadder((l) => l.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const inp = 'w-24 rounded-lg bg-slate-800 px-2 py-1.5 text-sm';
   const live = st?.active;
   const cur = live ? st.speed ?? speed : speed;
   return (
@@ -132,6 +141,27 @@ function ReplayView({ days }: { days?: Days }) {
           ))}
         </div>
         <p className="mt-1 text-[11px] text-slate-500">At 1x a replayed minute takes a real minute; at 50x about a second. Max runs as fast as the computer can.</p>
+        <div className="mt-3 space-y-2 border-t border-slate-800 pt-2">
+          <h4 className="text-sm font-semibold">Your own exit rules <span className="text-[11px] font-normal text-slate-500">(replay only; leave empty to use your Settings)</span></h4>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <label className="flex items-center gap-1.5">Last new trade at <input type="time" value={lastEntry} onChange={(e) => setLastEntry(e.target.value)} className="rounded-lg bg-slate-800 px-2 py-1.5 text-sm" /></label>
+            <label className="flex items-center gap-1.5">Stop loss ₹ per trade <input type="number" min="0" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} placeholder="auto" className={inp} /></label>
+          </div>
+          <div>
+            <div className="text-sm">Profit ladder in ₹ <span className="text-[11px] text-slate-500">When a trade's profit reaches the first number, the stop locks the second. With a ladder there are no fixed targets: the trade runs until the stop, or 15:15.</span></div>
+            {ladder.map((r, i) => (
+              <div key={i} className="mt-1 flex items-center gap-2 text-sm">
+                <span className="text-slate-400">profit reaches ₹</span><input type="number" min="0" value={r.at} onChange={(e) => setRung(i, 'at', e.target.value)} className={inp} />
+                <span className="text-slate-400">→ lock ₹</span><input type="number" min="0" value={r.lock} onChange={(e) => setRung(i, 'lock', e.target.value)} className={inp} />
+                <button className="text-xs text-red-400" onClick={() => setLadder((l) => l.filter((_, j) => j !== i))}>remove</button>
+              </div>
+            ))}
+            <div className="mt-1 flex gap-2">
+              <button className={btn2} onClick={() => setLadder((l) => [...l, { at: '', lock: '' }])}>+ Add step</button>
+              <button className={btn2} onClick={() => setLadder([{ at: '250', lock: '200' }, { at: '300', lock: '250' }])}>Example 250→200, 300→250</button>
+            </div>
+          </div>
+        </div>
         {err && <div className="mt-2 rounded bg-red-900/60 p-2 text-sm">{err}</div>}
       </section>
 

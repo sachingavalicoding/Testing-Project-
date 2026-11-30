@@ -177,7 +177,8 @@ describe('AutoTrader (paper)', () => {
   });
 
   it('logs when the quality check skips a signal', async () => {
-    trader.quality = { ...trader.quality, enabled: true, targetPct: 1, stopLossPct: 0.5 };
+    // Time-of-day limits are opened up so the test gives the same result at any hour.
+    trader.quality = { ...trader.quality, enabled: true, targetPct: 1, stopLossPct: 0.5, firstEntryMin: -24 * 60, lastEntryMinutes: 24 * 60 };
     trader.start();
     await push(quote('GOOD', 1000)); // the test pattern's 1% stop is wider than the 0.5% limit
     expect(trader.positions.size).toBe(0);
@@ -185,7 +186,7 @@ describe('AutoTrader (paper)', () => {
   });
 
   it('saves the reason and the checks it passed with the buy', async () => {
-    trader.quality = { ...trader.quality, enabled: true, targetPct: 3, stopLossPct: 2, firstEntryMin: 0, lastEntryMinutes: 24 * 60 };
+    trader.quality = { ...trader.quality, enabled: true, targetPct: 3, stopLossPct: 2, firstEntryMin: -24 * 60,lastEntryMinutes: 24 * 60 };
     trader.start();
     await push(quote('GOOD', 1000));
     const p = trader.positions.get('GOOD')!;

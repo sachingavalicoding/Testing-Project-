@@ -35,6 +35,13 @@ This is **step 1** of the plan (base app + paper trading). Built from the projec
 - Paper / real switch and start / stop button. After a restart trading is always **stopped**.
 - Phone-installable web app (PWA).
 
+## Move your settings (export and import)
+Settings tab, **Settings file**:
+- **Export to file** downloads your saved settings as `stock-iq-settings-<date>.json`.
+- **Import from file** loads that file on this or another phone or computer. Every value is checked first; a wrong file changes nothing.
+
+Everyone who logs in to the same server already sees the same settings. The file is for a different install, or to go back to an earlier setup. It holds no password, Upstox keys or trades.
+
 ## Best trades now (the Best tab, off by default)
 Switch it on in Settings, under "Best trades scanner". Real prices only; when the evidence is weak it says **NO TRADE**.
 - **Pre-market list**: before 09:15 the shares are ranked by gap %, the indicated price, yesterday's volume, news today and distance to yesterday's high/low. The top 10 (your setting) become the day's watchlist and are fixed once the market opens.

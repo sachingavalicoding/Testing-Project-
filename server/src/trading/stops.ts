@@ -69,6 +69,33 @@ export function ladderStopShort(entry: number, qty: number, lowest: number, curr
   return Math.min(currentStop, target);
 }
 
+/** One step of a rupee profit ladder: when the best profit reaches `at` ₹, lock in `lock` ₹ (a stop at that profit). */
+export interface RupeeRung {
+  at: number;
+  lock: number;
+}
+
+/**
+ * Rupee profit ladder (the Lab replay's custom ladder). Profit is price move x quantity, before charges, measured at the best
+ * price since the entry. The highest rung reached sets the stop to the price that locks that rung's `lock` rupees.
+ * The stop never moves the wrong way. `rungs` must be sorted by `at`.
+ */
+export function rupeeLadderStop(side: 'long' | 'short', entry: number, qty: number, best: number, currentStop: number, rungs: RupeeRung[]): number {
+  const profit = (side === 'short' ? entry - best : best - entry) * qty;
+  let lock: number | undefined;
+  for (const r of rungs) if (profit + 1e-9 >= r.at) lock = r.lock;
+  if (lock === undefined) return currentStop;
+  const move = lock / qty;
+  // Rounded in the trader's favour (a long's stop up, a short's stop down), so at least `lock` is kept.
+  return side === 'short' ? Math.min(currentStop, roundToTick(entry - move, 'down')) : Math.max(currentStop, roundToTick(entry + move, 'up'));
+}
+
+/** A fixed-rupee stop: the price where the loss on `qty` shares is `loss` ₹ (before charges). */
+export function rupeeStop(side: 'long' | 'short', entry: number, qty: number, loss: number): number {
+  const move = loss / qty;
+  return side === 'short' ? roundToTick(entry + move, 'up') : roundToTick(Math.max(entry - move, TICK), 'down');
+}
+
 /** How far the three targets sit from the entry, as multiples of the risk (entry to stop distance). */
 export interface TargetPlan {
   t1: number;

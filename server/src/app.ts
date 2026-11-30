@@ -13,7 +13,7 @@ import { PATTERNS } from './trading/patterns.ts';
 import type { UpstoxClient } from './broker/upstoxClient.ts';
 import { saveToken } from './broker/tokenStore.ts';
 import type { Candle, Mode } from './types.ts';
-import { qualityFor, type AppSettings } from './settings.ts';
+import { fromSettingsFile, qualityFor, toSettingsFile, type AppSettings } from './settings.ts';
 import type { NewsService } from './news/news.ts';
 import { buildPicks } from './picks.ts';
 import type { ScannerService } from './scanner/service.ts';
@@ -179,6 +179,22 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.put('/api/settings', async (req, reply) => {
     try {
       return { ok: true, settings: deps.settings.update(req.body) };
+    } catch (e) {
+      return reply.code(400).send(fail((e as Error).message));
+    }
+  });
+
+  /** Download the saved settings as a file. */
+  app.get('/api/settings/export', async (_req, reply) => {
+    reply.header('content-disposition', `attachment; filename="stock-iq-settings-${istDate()}.json"`);
+    reply.type('application/json');
+    return JSON.stringify(toSettingsFile(deps.settings.get()), null, 2);
+  });
+
+  /** Load a downloaded settings file: checked first, then saved and applied like the Save button. */
+  app.post('/api/settings/import', async (req, reply) => {
+    try {
+      return { ok: true, settings: deps.settings.update(fromSettingsFile(req.body)) };
     } catch (e) {
       return reply.code(400).send(fail((e as Error).message));
     }

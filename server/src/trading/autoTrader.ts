@@ -8,7 +8,7 @@ import { positionSize } from './sizing.ts';
 import { vwap } from './indicators.ts';
 import { randomUUID } from 'node:crypto';
 import { roundToTick } from './ticks.ts';
-import { initialStop, initialStopShort, ladderStop, ladderStopShort, advanceTargets, buildTargets, type LadderRule, type TargetPlan } from './stops.ts';
+import { initialStop, initialStopShort, ladderStop, ladderStopShort, advanceTargets, buildTargets, rupeeLadderStop, rupeeStop, type LadderRule, type RupeeRung, type TargetPlan } from './stops.ts';
 import { chargesFor, grossPnl, netPnlFor, sideOf, type Side } from './pnl.ts';
 import { atrFraction, defaultQuality, marketBlocksSide, marketBreadthPct, qualityReject, qualitySummary, type QualityRules } from './quality.ts';
 
@@ -205,6 +205,13 @@ export class AutoTrader {
 
   /** Three staged targets (set from settings). When set, new auto entries get target 1, 2, 3 and a trailing stop. */
   targetPlan?: TargetPlan;
+
+  /** Lab replay only: a rupee profit ladder. When set it is the only exit besides the stop (no targets, no % ladder). */
+  customLadder?: RupeeRung[];
+  /** Lab replay only: every new trade's stop is this many ₹ of loss (before charges) from the entry */
+  customStopRupees?: number;
+  /** Lab replay only: no new trade after this many minutes since midnight (India time) */
+  lastEntryMinutes?: number;
 
   setMode(mode: Mode, confirm?: string): void {
     if (mode === this.mode) return;
@@ -501,7 +508,8 @@ export class AutoTrader {
       if (sideOf(p) === 'short') {
         // A short profits when price falls: the stop is ABOVE the entry and follows the lowest price down.
         if (q.ltp < p.highest) p.highest = q.ltp;
-        if (p.targets) {
+        if (this.customLadder) this.rupeeLadder(p);
+        else if (p.targets) {
           if (this.stageUp(p, q.ltp)) {
             await this.exit(p, `Target ${p.targets.length} hit at ${q.ltp} (all targets reached)`);
             continue;
@@ -519,7 +527,8 @@ export class AutoTrader {
         continue;
       }
       if (q.ltp > p.highest) p.highest = q.ltp;
-      if (p.targets) {
+      if (this.customLadder) this.rupeeLadder(p);
+      else if (p.targets) {
         if (this.stageUp(p, q.ltp)) {
           await this.exit(p, `Target ${p.targets.length} hit at ${q.ltp} (all targets reached)`);
           continue;
@@ -541,6 +550,16 @@ export class AutoTrader {
     }
   }
 
+  /** Custom rupee ladder: moves the stop to lock the profit of the highest rung the best price has reached. */
+  private rupeeLadder(p: Position): void {
+    const side = sideOf(p);
+    const next = rupeeLadderStop(side, p.entry, p.qty, p.highest, p.stop, this.customLadder!);
+    if (next === p.stop) return;
+    this.d.db.log('info', `${p.symbol}${side === 'short' ? ' (short)' : ''} ladder: stop ${p.stop} → ${next}`);
+    p.stop = next;
+    this.persist(p);
+  }
+
   /** Moves a position with staged targets up a stage when price reaches the next target. True = the last target was hit. */
   private stageUp(p: Position, ltp: number): boolean {
     const r = advanceTargets(sideOf(p), p.entry, p.qty, ltp, p.targets!, p.stage ?? 0, p.stop);
@@ -556,6 +575,7 @@ export class AutoTrader {
 
   private async lookForEntries(quotes: Quote[]): Promise<void> {
     if (!this.inTradingWindow()) return;
+    if (this.lastEntryMinutes !== undefined && istMinutes(this.now()) > this.lastEntryMinutes) return;
     if (this.positions.size >= this.rules.maxOpenPositions) return;
     // A weak market (most shares down) makes long entries fail more often, a strong one makes shorts fail: each side sits out its bad market.
     const breadth = this.quality.enabled ? marketBreadthPct(quotes) : undefined;
@@ -677,7 +697,7 @@ export class AutoTrader {
     // With a fixed capital per trade the stop stays where the chart puts it (it is limited by the list's widest stop);
     // the risk-per-trade cap would otherwise squeeze it tighter than normal price noise.
     const maxLoss = this.capitalPerTrade > 0 ? Infinity : this.rules.riskPerTrade;
-    const stop = short ? initialStopShort(q.ltp, qty, stopPct, maxLoss) : initialStop(q.ltp, qty, stopPct, maxLoss);
+    let stop = short ? initialStopShort(q.ltp, qty, stopPct, maxLoss) : initialStop(q.ltp, qty, stopPct, maxLoss);
     // Saved with the trade: the pattern's reason plus every check it passed.
     const why = this.quality.enabled ? `${s.reason}. Checks passed: ${qualitySummary(q, this.d.store.candlesFor(q.symbol), this.quality, s)}` : s.reason;
     const res = await broker.placeOrder({ symbol: q.symbol, side: short ? 'SELL' : 'BUY', qty, reason: why });
@@ -686,6 +706,7 @@ export class AutoTrader {
       return;
     }
     const entry = res.avgPrice ?? q.ltp;
+    if (this.customStopRupees) stop = rupeeStop(side, entry, qty, this.customStopRupees);
     const targets = this.targetPlan ? buildTargets(entry, stop, side, this.targetPlan) : undefined;
     const target = targets
       ? targets[targets.length - 1]

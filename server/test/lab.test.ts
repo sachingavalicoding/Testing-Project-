@@ -195,3 +195,44 @@ describe('lab routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/lab/replay' })).json()).toEqual({ active: false });
   }, 60_000);
 });
+
+describe('replay custom exit rules', () => {
+  it('rupee ladder locks the highest rung reached and never loosens', async () => {
+    const { rupeeLadderStop, rupeeStop } = await import('../src/trading/stops.ts');
+    const rungs = [{ at: 250, lock: 200 }, { at: 300, lock: 250 }];
+    // long, 100 shares at 100: ₹250 profit = price 102.5, lock ₹200 = stop 102
+    expect(rupeeLadderStop('long', 100, 100, 102.4, 99, rungs)).toBe(99);
+    expect(rupeeLadderStop('long', 100, 100, 102.5, 99, rungs)).toBe(102);
+    expect(rupeeLadderStop('long', 100, 100, 103.2, 99, rungs)).toBe(102.5);
+    expect(rupeeLadderStop('long', 100, 100, 102.5, 104, rungs)).toBe(104);
+    // short mirrors it
+    expect(rupeeLadderStop('short', 100, 100, 97.5, 101, rungs)).toBe(98);
+    expect(rupeeLadderStop('short', 100, 100, 96.9, 101, rungs)).toBe(97.5);
+    expect(rupeeStop('long', 100, 100, 300)).toBe(97);
+    expect(rupeeStop('short', 100, 100, 300)).toBe(103);
+  });
+
+  it('checks the typed values', async () => {
+    const { parseCustom } = await import('../src/lab/replay.ts');
+    expect(parseCustom({})).toEqual({});
+    expect(parseCustom({ lastEntry: '14:00', stopLoss: '300', ladder: [{ at: 300, lock: 250 }, { at: 250, lock: 200 }] })).toEqual({ lastEntry: '14:00', stopLoss: 300, ladder: [{ at: 250, lock: 200 }, { at: 300, lock: 250 }] });
+    expect(() => parseCustom({ lastEntry: '25:00' })).toThrow(/14:30/);
+    expect(() => parseCustom({ lastEntry: '15:30' })).toThrow(/09:16 and 15:14/);
+    expect(() => parseCustom({ stopLoss: -5 })).toThrow(/above 0/);
+    expect(() => parseCustom({ ladder: [{ at: 200, lock: 250 }] })).toThrow(/less than/);
+  });
+
+  it('a replay with no new trade after 09:30 takes no trades, and a ladder replay only exits by stop or square-off', async () => {
+    const day = syntheticDay('2026-11-10', 7, 40, 0.0004);
+    const { ReplayRun: R } = await import('../src/lab/replay.ts');
+    const early = new R(day, settings(), { custom: { lastEntry: '09:16' } });
+    while (await early.stepMinute());
+    expect(early.trades().length).toBe(0);
+    early.db.close();
+    expect((await runDay(day, settings())).trades).toBeGreaterThan(0);
+    const run = new R(day, settings(), { custom: { ladder: [{ at: 250, lock: 200 }], stopLoss: 300 } });
+    while (await run.stepMinute());
+    for (const t of run.trades()) expect(t.exit_reason).toMatch(/Stop hit|Square-off|Replay ended/);
+    run.db.close();
+  });
+});

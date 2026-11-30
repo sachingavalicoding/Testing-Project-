@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { get, rupee, type AppSettings, type ListRules, type ScannerSettings } from './api.ts';
+import { get, post, rupee,type AppSettings, type ListRules, type ScannerSettings } from './api.ts';
 
 type Cap = 'large' | 'mid' | 'small';
 const names: Record<Cap, string> = { large: 'Large cap', mid: 'Mid cap', small: 'Small cap' };
@@ -67,9 +67,38 @@ export default function Settings() {
     else setMsg({ ok: false, text: j.error ?? 'Could not save' });
   };
 
+  const importFile = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = ''; // so the same file can be picked again
+    if (!file) return;
+    if (!window.confirm(`Replace all current settings with the ones in "${file.name}"?`)) return;
+    try {
+      let data: unknown;
+      try { data = JSON.parse(await file.text()); } catch { throw new Error('This file is damaged or is not a settings file'); }
+      const r = await post<{ settings: AppSettings }>('/api/settings/import', data);
+      setS(r.settings);
+      setMsg({ ok: true, text: `Settings loaded from ${file.name} and saved.` });
+    } catch (e) {
+      setMsg({ ok: false, text: `Nothing was changed. ${(e as Error).message}` });
+    }
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <div className="space-y-3">
       {msg && <div className={`rounded p-2 text-sm ${msg.ok ? 'bg-green-900/50' : 'bg-red-900/60'}`}>{msg.text}</div>}
+
+      <section className="rounded-xl border border-slate-800 bg-slate-900 p-3">
+        <h2 className="mb-1 font-semibold">Settings file</h2>
+        <p className="text-xs text-slate-500">Export downloads your saved settings (press Save settings first if you changed something). Import loads such a file here or on another phone or computer. The file has no password, Upstox keys or trades.</p>
+        <div className="mt-2 grid grid-cols-2 gap-2 text-center text-sm font-semibold">
+          <a href="/api/settings/export" download className="rounded-lg bg-slate-800 py-2 hover:bg-slate-700">Export to file</a>
+          <label className="cursor-pointer rounded-lg bg-slate-800 py-2 hover:bg-slate-700">
+            Import from file
+            <input type="file" accept=".json,application/json" className="hidden" onChange={(e) => void importFile(e.target)} />
+          </label>
+        </div>
+      </section>
 
       {(['large'] as Cap[]).map((cap) => (
         <section key={cap} className={`rounded-lg bg-slate-900 p-3 ${active === cap ? 'ring-1 ring-sky-600' : ''}`}>

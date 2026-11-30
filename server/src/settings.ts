@@ -273,6 +273,26 @@ export function validateScanner(input: unknown, base: ScannerSettings = defaultS
   return out;
 }
 
+/** The settings file you can download and load into another install. It holds settings only: no password, keys or trades. */
+export interface SettingsFile {
+  app: 'stock-iq';
+  version: 1;
+  exportedAt: string;
+  settings: AppSettings;
+}
+
+export function toSettingsFile(settings: AppSettings, now: Date = new Date()): SettingsFile {
+  return { app: 'stock-iq', version: 1, exportedAt: now.toISOString(), settings };
+}
+
+/** Reads a settings file and checks every value in it. Throws a plain-words error, so a wrong file changes nothing. */
+export function fromSettingsFile(input: unknown): AppSettings {
+  const f = input as Partial<SettingsFile> | null;
+  if (!f || typeof f !== 'object' || f.app !== 'stock-iq' || !f.settings) throw new Error('This is not a Stock IQ settings file');
+  if (f.version !== 1) throw new Error('This settings file comes from a different version of the app. Update the app, then try again');
+  return validateSettings(f.settings);
+}
+
 const KEY = 'app_settings';
 
 export function loadSettings(db: Db, defaults: AppSettings): AppSettings {
