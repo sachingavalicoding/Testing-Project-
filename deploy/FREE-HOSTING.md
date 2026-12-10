@@ -8,7 +8,7 @@ Takes about 30 minutes. You need a computer (a phone works too, just slower), an
 1. Sign up at https://signup.cloud.oracle.com. Home region: **India West (Mumbai)**. (You can't change it later.)
 2. Menu > **Compute > Instances > Create instance**.
    - Image: **Oracle Linux 9** (the default, login user `opc`) or **Ubuntu 24.04** (login user `ubuntu`). The setup script works on both.
-   - Shape: **VM.Standard.A1.Flex** (ARM, 1 OCPU, 6 GB) if available, otherwise **VM.Standard.E2.1.Micro** (1 GB). Both say "Always Free eligible". 1 GB is enough: the script adds 2 GB of swap and caps Node's memory, and the web app comes ready-built, so nothing heavy is built on the server.
+   - Shape: **VM.Standard.A1.Flex** (ARM, 1 OCPU, 6 GB) if available, otherwise **VM.Standard.E2.1.Micro** (1 GB). Both say "Always Free eligible". 1 GB is enough: the script adds swap (up to about 4 GB in total) and caps Node's memory, and the web app comes ready-built, so nothing heavy is built on the server.
    - SSH keys: **Save private key** (download it, keep it safe).
    - Click **Create**. Copy the **Public IP address** when it is running.
    - If it says "Out of capacity", try again later or pick the Micro shape.

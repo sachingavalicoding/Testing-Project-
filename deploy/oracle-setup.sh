@@ -24,13 +24,21 @@ if command -v dnf >/dev/null; then OS=el; elif command -v apt-get >/dev/null; th
   echo "This script supports Oracle Linux and Ubuntu only."; exit 1; fi
 case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64|arm64) ARCH=arm64 ;; *) echo "Unknown CPU type $(uname -m)"; exit 1 ;; esac
 
-echo "==> 2 GB swap file (extra memory for 1 GB servers)"
+echo "==> Extra swap (disk used as spare memory; dnf and npm can need more than 1 GB for a moment)"
 swap_kb=$(awk '/SwapTotal/ {print $2}' /proc/meminfo)
-if [ ! -f /swapfile ] && [ "$swap_kb" -lt 1500000 ]; then
-  dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
-  chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
-  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+if [ "$swap_kb" -lt 3500000 ]; then
+  # Add what is missing to reach about 4 GB in total. Free for you: it only uses disk space.
+  add_mb=$(( (4000000 - swap_kb) / 1024 ))
+  f=/swapfile-stockiq
+  if [ ! -f $f ]; then
+    dd if=/dev/zero of=$f bs=1M count=$add_mb status=none
+    chmod 600 $f && mkswap $f >/dev/null
+  fi
+  swapon $f 2>/dev/null || true
+  grep -q "^$f " /etc/fstab || echo "$f none swap sw 0 0" >> /etc/fstab
 fi
+# Oracle's own helper programs use a lot of memory on a 1 GB server; pause them while installing.
+systemctl stop oracle-cloud-agent oracle-cloud-agent-updater 2>/dev/null || true
 free -m | sed 's/^/   /'
 
 node_ok() {
