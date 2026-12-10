@@ -114,7 +114,7 @@ echo "==> Getting the app code"
 id -u $APP_USER >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin $APP_USER
 git config --global --get-all safe.directory 2>/dev/null | grep -qx $APP_DIR || git config --global --add safe.directory $APP_DIR
 if [ -d $APP_DIR/.git ]; then
-  git -C $APP_DIR fetch origin $BRANCH && git -C $APP_DIR checkout -q $BRANCH && git -C $APP_DIR reset -q --hard origin/$BRANCH
+  git -C $APP_DIR fetch -q --depth 1 origin $BRANCH && git -C $APP_DIR checkout -q -f -B $BRANCH FETCH_HEAD
 else
   git clone --depth 1 --branch $BRANCH $REPO $APP_DIR
 fi
