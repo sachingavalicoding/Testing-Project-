@@ -12,6 +12,12 @@ set -euo pipefail
 
 DOMAIN="${1:-}"
 REPO="${REPO:-https://github.com/sachingavalicoding/Testing-Project-.git}"
+# Private repository: give the path of a read-only GitHub "deploy key" and the code is fetched over SSH with it.
+#   sudo DEPLOY_KEY=/home/opc/.ssh/stockiq_deploy bash deploy/oracle-setup.sh your-name.duckdns.org
+if [ -n "${DEPLOY_KEY:-}" ]; then
+  REPO="git@github.com:sachingavalicoding/Testing-Project-.git"
+  export GIT_SSH_COMMAND="ssh -i $DEPLOY_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+fi
 BRANCH="${BRANCH:-main}"
 APP_DIR=/opt/stock-iq
 APP_USER=stockiq
@@ -122,6 +128,7 @@ echo "==> Getting the app code"
 id -u $APP_USER >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin $APP_USER
 git config --global --get-all safe.directory 2>/dev/null | grep -qx $APP_DIR || git config --global --add safe.directory $APP_DIR
 if [ -d $APP_DIR/.git ]; then
+  git -C $APP_DIR remote set-url origin "$REPO"
   git -C $APP_DIR fetch -q --depth 1 origin $BRANCH && git -C $APP_DIR checkout -q -f -B $BRANCH FETCH_HEAD
 else
   git clone --depth 1 --branch $BRANCH $REPO $APP_DIR
