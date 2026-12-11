@@ -12,6 +12,8 @@ ExecStart=/usr/bin/node --no-warnings node_modules/.bin/tsx --env-file-if-exists
 Restart=always
 RestartSec=5
 Environment=NODE_ENV=production
+# Keeps Node inside a 1 GB server (tsx passes this on to the app process)
+Environment=NODE_OPTIONS=--max-old-space-size=512
 
 [Install]
 WantedBy=multi-user.target
