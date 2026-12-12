@@ -47,3 +47,13 @@ Open `https://sachin-stockiq.duckdns.org` on your phone, log in, then Chrome men
 - **Real money** stays locked (`REAL_TRADING_ENABLED=false`). Before unlocking: register this server's Public IP as the static IP in Upstox, and get your brother's OK.
 - Oracle can stop free servers that look idle (very low CPU) for 7 days, and this app is light, so it may count as idle. To avoid that, upgrade the account to **Pay As You Go** (Billing > Upgrade). Always Free items stay free; set a budget alert of ₹1 to be safe.
 - Phone (Termux) still works for paper trading if you don't want a server. See the main README.
+
+## See your trades from the server (without the app)
+
+The app's **Results** tab shows every finished trade, paper and real apart. If you want the numbers straight from the database, log in to the server with ssh and paste this one line. It prints trades, wins, charges and net profit for each day:
+
+```bash
+node --no-warnings -e "const d=new (require('node:sqlite').DatabaseSync)(process.argv[1]);console.table(d.prepare(\"SELECT mode, day, COUNT(*) trades, SUM(net_pnl>0) won, ROUND(SUM(charges),2) charges, ROUND(SUM(net_pnl),2) net FROM trades GROUP BY mode, day ORDER BY day DESC\").all())" /opt/stock-iq/data/stock-iq.db
+```
+
+It only reads the file; it never changes anything.

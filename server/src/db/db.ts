@@ -111,6 +111,13 @@ export class Db {
     return this.db.prepare('SELECT * FROM trades ORDER BY exit_ts DESC LIMIT ?').all(limit) as unknown as TradeRow[];
   }
 
+  /** Every finished trade of one mode ('paper' or 'real'), optionally from a day (YYYY-MM-DD) on. */
+  tradesForMode(mode: string, from?: string): TradeRow[] {
+    return (from
+      ? this.db.prepare('SELECT * FROM trades WHERE mode = ? AND day >= ? ORDER BY exit_ts DESC').all(mode, from)
+      : this.db.prepare('SELECT * FROM trades WHERE mode = ? ORDER BY exit_ts DESC').all(mode)) as unknown as TradeRow[];
+  }
+
   log(level: EventRow['level'], message: string): void {
     this.db.prepare('INSERT INTO events (ts, level, message) VALUES (?, ?, ?)').run(Date.now(), level, message);
   }

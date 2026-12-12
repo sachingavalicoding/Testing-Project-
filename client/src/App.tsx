@@ -4,8 +4,9 @@ import Picks from './Picks.tsx';
 import Best from './Best.tsx';
 import Settings from './Settings.tsx';
 import Lab from './Lab.tsx';
+import Results from './Results.tsx';
 import PositionCard from './Positions.tsx';
-import { get, post, rupee, type EventRow, type Mover, type Status, type Trade } from './api.ts';
+import { get, post, rupee, type EventRow, type Mover, type Status } from './api.ts';
 
 type Tab = 'trade' | 'auto' | 'best' | 'picks' | 'movers' | 'report' | 'lab' | 'settings';
 
@@ -25,7 +26,7 @@ function useLive() {
 
 const NAV: [Tab, string, string][] = [
   ['trade', '📈', 'Trade'], ['auto', '🤖', 'Auto'], ['best', '⭐', 'Best'], ['picks', '🎯', 'Picks'],
-  ['movers', '🔥', 'Movers'], ['report', '🧾', 'Report'], ['lab', '🧪', 'Lab'], ['settings', '⚙️', 'Settings'],
+  ['movers', '🔥', 'Movers'], ['report', '🧾', 'Results'], ['lab', '🧪', 'Lab'], ['settings', '⚙️', 'Settings'],
 ];
 
 const pnlColor = (n: number) => (n > 0 ? 'text-green-400' : n < 0 ? 'text-red-400' : 'text-slate-300');
@@ -83,7 +84,7 @@ export default function App() {
       {tab === 'best' && <Best onPick={openChart} real={s?.mode === 'real'} />}
       {tab === 'picks' && <Picks onPick={openChart} />}
       {tab === 'movers' && live && <Movers movers={live.movers} onPick={openChart} />}
-      {tab === 'report' && <Trades />}
+      {tab === 'report' && <Results />}
       {tab === 'lab' && <Lab />}
       {tab === 'settings' && (
         <div className="space-y-3">
@@ -250,36 +251,6 @@ function Movers({ movers, onPick }: { movers: { gainers: Mover[]; losers: Mover[
     <div className="grid gap-3 sm:grid-cols-2">
       {table('Top gainers', movers.gainers)}
       {table('Top losers', movers.losers)}
-    </div>
-  );
-}
-
-function Trades() {
-  const [report, setReport] = useState<{ trades: Trade[]; count: number; wins: number; net: number; charges: number }>();
-  useEffect(() => { get<typeof report>('/api/report/today').then(setReport).catch(() => undefined); }, []);
-  if (!report) return <p className="text-slate-400">Loading…</p>;
-  return (
-    <div className="space-y-3">
-      <section className="grid grid-cols-3 gap-2 text-center">
-        <Stat label="Trades" value={`${report.count} (${report.wins} won)`} />
-        <Stat label="Net" value={rupee(report.net)} cls={pnlColor(report.net)} />
-        <Stat label="Charges" value={rupee(report.charges)} />
-      </section>
-      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
-        <h2 className="mb-2 font-semibold">Today's report: why each trade fired</h2>
-        {report.trades.length === 0 && <p className="text-sm text-slate-400">No trades yet today.</p>}
-        {report.trades.map((t) => (
-          <div key={t.id} className="border-t border-slate-800 py-2 text-sm">
-            <div className="flex justify-between">
-              <span className="font-semibold">{t.symbol} × {t.qty} {t.side === 'short' && <span className="rounded bg-red-800 px-1 text-[10px] font-bold">SHORT</span>} <span className="text-xs text-slate-500">{t.mode}</span></span>
-              <span className={`num ${pnlColor(t.net_pnl)}`}>{rupee(t.net_pnl)}</span>
-            </div>
-            <div className="num text-slate-400">{t.side === 'short' ? `sold ${t.entry_price} → bought back ${t.exit_price}` : `${t.entry_price} → ${t.exit_price}`} · charges {rupee(t.charges)}</div>
-            <div className="text-xs text-slate-500">In: {t.entry_reason}</div>
-            <div className="text-xs text-slate-500">Out: {t.exit_reason}</div>
-          </div>
-        ))}
-      </section>
     </div>
   );
 }
