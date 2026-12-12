@@ -7,6 +7,7 @@ import type { Db } from './db/db.ts';
 import type { MarketStore } from './market/store.ts';
 import type { PriceFeed } from './market/feed.ts';
 import { istDate } from './market/time.ts';
+import { performance } from './trading/performance.ts';
 import type { AutoTrader } from './trading/autoTrader.ts';
 import { REAL_CONFIRM_TEXT, type ManualBuyRequest } from './trading/autoTrader.ts';
 import { PATTERNS } from './trading/patterns.ts';
@@ -276,6 +277,30 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       net: Math.round(net * 100) / 100,
       charges: Math.round(charges * 100) / 100,
     };
+  });
+
+  /** Results of all finished trades: totals, each day, each trade. Paper and real are kept apart. */
+  app.get<{ Querystring: { mode?: string; from?: string } }>('/api/performance', async (req, reply) => {
+    const mode = req.query.mode === 'real' ? 'real' : 'paper';
+    const from = req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from) ? req.query.from : undefined;
+    if (req.query.from && !from) return reply.code(400).send({ error: 'from must look like 2026-12-01' });
+    return performance(db.tradesForMode(mode, from), mode, from);
+  });
+
+  /** All finished trades as a CSV file (opens in Excel / Google Sheets). */
+  app.get<{ Querystring: { mode?: string } }>('/api/performance/csv', async (req, reply) => {
+    const mode = req.query.mode === 'real' ? 'real' : 'paper';
+    const rows = db.tradesForMode(mode);
+    const cols = ['day', 'symbol', 'side', 'qty', 'entry_price', 'exit_price', 'entry_ts', 'exit_ts', 'pattern', 'entry_reason', 'exit_reason', 'charges', 'net_pnl'] as const;
+    const cell = (v: unknown) => {
+      const s = String(v ?? '');
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const time = (ms: number) => new Date(ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+    const csv = [cols.join(','), ...rows.map((t) => cols.map((c) => cell(c.endsWith('_ts') ? time(t[c] as number) : t[c])).join(','))].join('\n');
+    reply.header('content-type', 'text/csv; charset=utf-8');
+    reply.header('content-disposition', `attachment; filename="stock-iq-${mode}-trades-${istDate()}.csv"`);
+    return csv;
   });
 
   app.get('/api/events', async () => db.recentEvents(100));
