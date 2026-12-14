@@ -35,6 +35,11 @@ This is **step 1** of the plan (base app + paper trading). Built from the projec
 - Paper / real switch and start / stop button. After a restart trading is always **stopped**.
 - Phone-installable web app (PWA).
 
+## Learn from months of history (Lab tab)
+- **Data**: log in to Upstox, then download **1, 2, 3 or 6 months** of 1-minute candles for the Nifty 100. They are saved in the app's database (2 months is roughly 200 MB, 6 months about 600 MB).
+- **Learn**: choose how many of the newest days to learn from (10, 20, 40, 60 or 125). The newest quarter is kept aside as a fair test. More days take longer: 2 months can take 10 to 40 minutes on a computer, longer on a phone. 6 months takes about 3 times as long and is meant for a computer.
+- Only candles between 09:15 and 15:30 count, and days with no traded volume are ignored.
+
 ## Move your settings (export and import)
 Settings tab, **Settings file**:
 - **Export to file** downloads your saved settings as `stock-iq-settings-<date>.json`.

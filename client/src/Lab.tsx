@@ -215,6 +215,7 @@ interface OptState {
 function LearnView({ days }: { days?: Days }) {
   const [msg, setMsg] = useState<string>();
   const [rounds, setRounds] = useState(12);
+  const [use, setUse] = useState(40);
   const ab = useLoop<AblationState>('/api/lab/ablation', 2000);
   const op = useLoop<OptState>('/api/lab/optimize', 2000);
   const n = days?.learnable.length ?? 0;
@@ -225,7 +226,13 @@ function LearnView({ days }: { days?: Days }) {
       <section className={card}>
         <h3 className="font-semibold">Learn from saved days</h3>
         <p className="text-xs text-slate-400">{n} saved day{n === 1 ? '' : 's'} to learn from. {n < 5 && <span className="text-amber-300">With fewer than 5 days the result is mostly luck of those days: use it to see how things work, and apply it only once there are more days across up and down markets.</span>}</p>
-        <p className="mt-1 text-xs text-slate-500">Large caps only. Every test replays all saved days through the real trading rules in a sandbox, so it can take a few minutes. It is best run when the market is closed.</p>
+        <p className="mt-1 text-xs text-slate-500">Large caps only. Every test replays the chosen days through the real trading rules in a sandbox. With 1 to 2 months of days, learning can take 10 to 40 minutes on a computer and longer on a phone. 6 months takes about 3 times as long and needs a computer. Run it when the market is closed and keep the app running.</p>
+        <label className="mt-2 flex flex-wrap items-center gap-2 text-sm">Learn from the newest
+          <select value={use} onChange={(e) => setUse(Number(e.target.value))} disabled={busy} className="rounded-lg bg-slate-800 px-2 py-1.5">
+            <option value={10}>10 days</option><option value={20}>20 days (about 1 month)</option><option value={40}>40 days (about 2 months)</option><option value={60}>60 days (about 3 months)</option><option value={125}>125 days (about 6 months)</option>
+          </select>
+        </label>
+        {n > 0 && n < use && <p className="mt-1 text-xs text-slate-500">Only {n} saved, so all of them are used. Download more in the Data tab.</p>}
         {msg && <div className="mt-2 rounded bg-red-900/60 p-2 text-sm">{msg}</div>}
       </section>
 
@@ -233,7 +240,7 @@ function LearnView({ days }: { days?: Days }) {
         <h3 className="font-semibold">1. Which checks and patterns earn money?</h3>
         <p className="mb-2 text-xs text-slate-500">Plays the days once with each check or pattern switched off. "Adds" is how many rupees that check earns: positive = keep it, negative = it costs you.</p>
         <div className="flex gap-2">
-          <button disabled={busy || n === 0} className={btn} onClick={() => run('/api/lab/ablation')}>Run the test</button>
+          <button disabled={busy || n === 0} className={btn} onClick={() => run('/api/lab/ablation', { days: use })}>Run the test</button>
           {busy && <button className={btn2} onClick={() => run('/api/lab/stop')}>Stop</button>}
         </div>
         {ab?.status === 'running' && <p className="mt-2 text-sm text-sky-300">Testing… {ab.done ?? 0} of {ab.total || '…'}</p>}
@@ -257,7 +264,7 @@ function LearnView({ days }: { days?: Days }) {
         <p className="mb-2 text-xs text-slate-500">Fair test: with 3 or more days, the newest days (about 1 in 4) are kept aside. The learner never sees them. At the end both the old and the new settings are played on those days, so you can see if the new settings really work or were just lucky on the old days.</p>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <label className="flex items-center gap-1">Rounds <input type="number" min={1} max={40} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} className="num w-16 rounded bg-slate-800 px-2 py-1 text-right" /></label>
-          <button disabled={busy || n === 0} className={btn} onClick={() => run('/api/lab/optimize', { rounds })}>Start learning</button>
+          <button disabled={busy || n === 0} className={btn} onClick={() => run('/api/lab/optimize', { rounds, days: use })}>Start learning</button>
           {op?.status === 'running' && <button className={btn2} onClick={() => run('/api/lab/stop')}>Stop</button>}
         </div>
         {op?.status === 'running' && <p className="mt-2 text-sm text-sky-300">Round {op.rounds.length} of {op.totalRounds} · best net so far {rupee(op.rounds[op.rounds.length - 1]?.net ?? 0)}</p>}
@@ -310,12 +317,17 @@ function DataView({ days, reload }: { days?: Days; reload: () => void }) {
         {days?.days.length === 0 && <p className="text-sm text-slate-400">Nothing saved yet.</p>}
         <div className="mt-2 flex flex-wrap gap-2">
           <button className={btn2} onClick={() => call<{ shares: number }>('/api/lab/record').then((r) => { setMsg(`Saved today so far for ${r.shares} shares`); reload(); }).catch((e: Error) => setMsg(e.message))}>Save today now</button>
-          <button className={btn} disabled={imp?.status === 'running'} onClick={() => call('/api/lab/import', { days: 10 }).then(() => setMsg('Import started')).catch((e: Error) => setMsg(e.message))}>Import the last 10 days</button>
           <button className={btn2} onClick={reload}>Refresh</button>
+        </div>
+        <h4 className="mt-3 text-sm font-semibold">Download earlier days from Upstox</h4>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {([[31, '1 month'], [62, '2 months'], [92, '3 months'], [186, '6 months']] as Array<[number, string]>).map(([d, label]) => (
+            <button key={d} className={btn} disabled={imp?.status === 'running'} onClick={() => { setMsg(undefined); call('/api/lab/import', { days: d }).catch((e: Error) => setMsg(e.message)); }}>{label}</button>
+          ))}
         </div>
         {imp && imp.status !== 'idle' && <p className="mt-2 text-sm text-sky-300">{imp.message}</p>}
         {msg && <p className="mt-2 text-sm text-slate-300">{msg}</p>}
-        <p className="mt-2 text-[11px] text-slate-500">The import asks Upstox for earlier days and needs you to be logged in. If Upstox refuses it, the message above says why: the live days still build up by themselves.</p>
+        <p className="mt-2 text-[11px] text-slate-500">The download needs you to be logged in to Upstox and takes a few minutes. Downloaded days stay saved in the app. 2 months needs roughly 200 MB of space, 6 months about 600 MB. If Upstox refuses, the message above says why: the live days still build up by themselves.</p>
       </section>
     </div>
   );

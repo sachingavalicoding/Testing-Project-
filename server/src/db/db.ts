@@ -36,6 +36,17 @@ export interface ScannerPickRow {
   plan: string;
 }
 
+export interface RecordedDay {
+  day: string;
+  symbols: number;
+  candles: number;
+  /** Shares traded, all candles added up. 0 means the market was shut */
+  volume: number;
+}
+
+/** Only candles from 09:15 to 15:29 India time count (t is epoch ms, India is 19800000 ms ahead). */
+const MARKET_HOURS_SQL = '((t + 19800000) % 86400000) >= 33300000 AND ((t + 19800000) % 86400000) < 55800000';
+
 export interface EventRow {
   id?: number;
   ts: number;
@@ -46,6 +57,9 @@ export interface EventRow {
 /** Small SQLite store using Node's built-in sqlite (no native build, works on Termux). */
 export class Db {
   private db: DatabaseSync;
+  /** Counts per saved day, kept in memory: counting months of candles again on every look would stall the app */
+  private dayStats?: Map<string, RecordedDay>;
+  private readonly changedDays = new Set<string>();
 
   constructor(path: string) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -160,6 +174,7 @@ export class Db {
         this.db.prepare('INSERT OR REPLACE INTO day_meta (day, symbol, prev_close) VALUES (?, ?, ?)').run(day, symbol, prevClose);
       }
       this.db.exec('COMMIT');
+      this.changedDays.add(day);
     } catch (e) {
       this.db.exec('ROLLBACK');
       throw e;
@@ -167,15 +182,20 @@ export class Db {
   }
 
   /** Days with saved candles, newest first, with how many shares and candles each has. */
-  recordedDays(): Array<{ day: string; symbols: number; candles: number }> {
-    return this.db.prepare('SELECT day, COUNT(DISTINCT symbol) AS symbols, COUNT(*) AS candles FROM day_candles GROUP BY day ORDER BY day DESC').all() as unknown as Array<{ day: string; symbols: number; candles: number }>;
+  recordedDays(): RecordedDay[] {
+    const count = (where: string, ...args: string[]) =>
+      this.db.prepare(`SELECT day, COUNT(DISTINCT symbol) AS symbols, COUNT(*) AS candles, SUM(v) AS volume FROM day_candles WHERE ${MARKET_HOURS_SQL} ${where} GROUP BY day`).all(...args) as unknown as RecordedDay[];
+    if (!this.dayStats) this.dayStats = new Map(count('').map((r) => [r.day, r]));
+    else for (const day of this.changedDays) for (const r of count('AND day = ?', day)) this.dayStats.set(r.day, r);
+    this.changedDays.clear();
+    return [...this.dayStats.values()].sort((a, b) => b.day.localeCompare(a.day));
   }
 
   /** Every saved candle of a day, grouped by share, oldest first, with the previous close of each share. */
   loadDay(day: string): Map<string, { prevClose: number; candles: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> }> {
     const out = new Map<string, { prevClose: number; candles: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> }>();
     const prev = new Map((this.db.prepare('SELECT symbol, prev_close FROM day_meta WHERE day = ?').all(day) as unknown as Array<{ symbol: string; prev_close: number }>).map((r) => [r.symbol, r.prev_close]));
-    const rows = this.db.prepare('SELECT symbol, t, o, h, l, c, v FROM day_candles WHERE day = ? ORDER BY symbol, t').all(day) as unknown as Array<{ symbol: string; t: number; o: number; h: number; l: number; c: number; v: number }>;
+    const rows = this.db.prepare('SELECT symbol, t, o, h, l, c, v FROM day_candles WHERE day = ? AND ' + MARKET_HOURS_SQL + ' ORDER BY symbol, t').all(day) as unknown as Array<{ symbol: string; t: number; o: number; h: number; l: number; c: number; v: number }>;
     for (const r of rows) {
       let e = out.get(r.symbol);
       if (!e) out.set(r.symbol, (e = { prevClose: prev.get(r.symbol) ?? r.o, candles: [] }));

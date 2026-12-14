@@ -88,14 +88,19 @@ export class UpstoxFeed implements PriceFeed {
   /** Earlier days of 1-minute candles (Upstox historical v3: /minutes/1/{to}/{from}). */
   async getMinuteHistory(symbol: string, days: number): Promise<Candle[]> {
     const key = encodeURIComponent(this.client.keyFor(symbol));
-    const to = new Date();
-    const from = new Date(to.getTime() - Math.min(30, Math.max(1, days)) * 86_400_000);
-    const d = (x: Date) => x.toISOString().slice(0, 10);
-    const data = await this.client.request<{ candles: Array<[string, number, number, number, number, number]> }>(
-      'GET',
-      this.client.api(`/v3/historical-candle/${key}/minutes/1/${d(to)}/${d(from)}`),
-    );
-    return (data?.candles ?? []).map(([t, o, h, l, c, v]) => ({ t: Date.parse(t), o, h, l, c, v })).sort((a, b) => a.t - b.t);
+    const now = Date.now();
+    const d = (back: number) => new Date(now - back * 86_400_000).toISOString().slice(0, 10);
+    const total = Math.max(1, days);
+    const out: Candle[] = [];
+    // Upstox gives at most one month of 1-minute candles per call, so a longer range is asked in 28-day pieces.
+    for (let end = 0; end <= total; end += 28) {
+      const data = await this.client.request<{ candles: Array<[string, number, number, number, number, number]> }>(
+        'GET',
+        this.client.api(`/v3/historical-candle/${key}/minutes/1/${d(end)}/${d(Math.min(total, end + 27))}`),
+      );
+      for (const [t, o, h, l, c, v] of data?.candles ?? []) out.push({ t: Date.parse(t), o, h, l, c, v });
+    }
+    return out.sort((a, b) => a.t - b.t);
   }
 
   async getCandles(symbol: string, interval: '1minute' | 'day', days: number): Promise<Candle[]> {

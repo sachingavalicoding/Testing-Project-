@@ -289,6 +289,8 @@ export async function optimize(
       }
       if (changed.length === 0) continue;
       const e = await evaluate(days, s, opts.shouldStop);
+      // A variant cut short by Stop played fewer days, so it cannot be compared with the full ones.
+      if (opts.shouldStop?.()) { stopped = true; break; }
       if (!roundBest || e.score > roundBest.e.score) roundBest = { s, e, change: changed.join(', ') };
     }
     if (roundBest && roundBest.e.score > bestEval.score) {

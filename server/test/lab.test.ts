@@ -6,7 +6,8 @@ import { ablation, evaluate, mutate, optimize, allKnobs, knobValue, rng, clone, 
 import { buildReport, exitKind } from '../src/lab/report.ts';
 import { recordStore, importHistory } from '../src/lab/recorder.ts';
 import { ReplayRun, runDay } from '../src/lab/replay.ts';
-import { applyLearned, loadDays, registerLab } from '../src/lab/routes.ts';
+import { applyLearned, learnableDays, loadDays, registerLab } from '../src/lab/routes.ts';
+import { UpstoxFeed } from '../src/market/upstoxFeed.ts';
 import { MarketStore } from '../src/market/store.ts';
 import { syntheticDay } from './labData.ts';
 
@@ -39,7 +40,7 @@ describe('saved candles', () => {
     for (let i = 0; i < 5; i++) store.update([{ symbol: 'AAA', ltp: 100 + i, prevClose: 99, open: 100, high: 105, low: 99, volume: 1000 * (i + 1), ts: now - (5 - i) * 60_000 }]);
     expect(recordStore(db, store, ['AAA', 'NOPE'], now)).toBe(1);
     expect(recordStore(db, store, ['AAA'], now)).toBe(1);
-    expect(db.recordedDays()).toEqual([{ day: '2026-11-10', symbols: 1, candles: 5 }]);
+    expect(db.recordedDays()).toEqual([{ day: '2026-11-10', symbols: 1, candles: 5, volume: expect.any(Number) }]);
     const d = db.loadDay('2026-11-10').get('AAA')!;
     expect(d.prevClose).toBe(99);
     expect(d.candles.map((c) => c.c)).toEqual([100, 101, 102, 103, 104]);
@@ -52,6 +53,40 @@ describe('saved candles', () => {
     expect(r).toEqual({ shares: 1, days: 2, failed: 0 });
     expect(db.loadDay('2026-11-06').get('X')!.prevClose).toBe(102);
     await expect(importHistory({ name: 'mock' }, db, ['X'], 5)).rejects.toThrow(/cannot fetch/);
+  });
+});
+
+describe('months of history', () => {
+  it('asks Upstox in pieces of at most a month that cover the whole range without overlap', async () => {
+    const ranges: Array<[string, string]> = [];
+    const client = {
+      keyFor: (s: string) => s,
+      api: (p: string) => p,
+      request: async (_m: string, url: string) => { const [to, from] = url.split('/').slice(-2); ranges.push([from, to]); return { candles: [] }; },
+    };
+    await new UpstoxFeed(client as never).getMinuteHistory('X', 62);
+    expect(ranges.length).toBe(3);
+    const span = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000;
+    for (const [from, to] of ranges) expect(span(from, to)).toBeLessThanOrEqual(27);
+    for (let i = 1; i < ranges.length; i++) expect(span(ranges[i][1], ranges[i - 1][0])).toBe(1);
+    expect(span(ranges[2][0], ranges[0][1])).toBe(62);
+  });
+
+  it('loads more than 10 days, keeps the newest when capped, and ignores night and closed-market candles', async () => {
+    const db = new Db(':memory:');
+    const save = (day: string, hourUtc: number, v: number) => {
+      const [y, m, d] = day.split('-').map(Number);
+      const candles = Array.from({ length: 60 }, (_, i) => ({ t: Date.UTC(y, m - 1, d, hourUtc, i), o: 1, h: 1, l: 1, c: 1, v }));
+      for (let s = 0; s < 20; s++) db.saveCandles(day, `S${s}`, candles, 1);
+    };
+    for (let d = 1; d <= 14; d++) save(`2026-10-${String(d).padStart(2, '0')}`, 5, 10);
+    expect(learnableDays(db).length).toBe(14);
+    save('2026-10-20', 18, 10); // night
+    save('2026-10-21', 5, 0); // market shut: no volume
+    expect(learnableDays(db).length).toBe(14);
+    const days = await loadDays(db, 12);
+    expect(days.length).toBe(12);
+    expect([days[0].day, days[11].day]).toEqual(['2026-10-03', '2026-10-14']);
   });
 });
 
@@ -202,7 +237,7 @@ describe('lab routes', () => {
     const { app, db } = await build();
     const day = syntheticDay('2026-11-10', 4, 25);
     for (const [sym, e] of day.symbols) db.saveCandles(day.day, sym, e.candles, e.prevClose);
-    expect(loadDays(db).map((d) => d.day)).toEqual(['2026-11-10']);
+    expect((await loadDays(db)).map((d) => d.day)).toEqual(['2026-11-10']);
     expect((await app.inject({ method: 'GET', url: '/api/lab/days' })).json().learnable).toEqual(['2026-11-10']);
     expect((await app.inject({ method: 'POST', url: '/api/lab/replay', payload: { day: day.day, speed: 0 } })).statusCode).toBe(200);
     await new Promise((r) => setTimeout(r, 400));

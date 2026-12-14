@@ -18,6 +18,12 @@ export function parseHHMM(text: string): number {
 export const MARKET_OPEN = 9 * 60 + 15;
 export const MARKET_CLOSE = 15 * 60 + 30;
 
+/** True from 09:15 up to (not including) 15:30 India time. */
+export function inMarketHours(ts: number): boolean {
+  const m = istMinutes(ts);
+  return m >= MARKET_OPEN && m < MARKET_CLOSE;
+}
+
 /** Upstox tokens stop working at 03:30 IST every day. Returns the next such moment after `ts` (epoch ms). */
 export function nextTokenExpiry(ts = Date.now()): number {
   const local = ts + IST_OFFSET_MS;

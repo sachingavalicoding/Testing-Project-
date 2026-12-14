@@ -19,11 +19,23 @@ export interface LabDeps {
 const LARGE = UNIVERSES.large.symbols;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Days with enough shares saved to be worth replaying, newest first. */
-export function loadDays(db: Db, wanted?: string[], maxDays = 10): DayData[] {
-  const ok = db.recordedDays().filter((d) => d.symbols >= 20 && d.candles >= d.symbols * 60);
-  const days = (wanted?.length ? ok.filter((d) => wanted.includes(d.day)) : ok).slice(0, maxDays);
-  return days.map((d) => ({ day: d.day, symbols: db.loadDay(d.day) })).reverse(); // oldest first
+/** About 6 months of trading days: the most the learner reads at once */
+export const MAX_LEARN_DAYS = 125;
+const DEFAULT_LEARN_DAYS = 40;
+
+/** Days with enough real trading saved to be worth replaying, newest first. */
+export function learnableDays(db: Db): string[] {
+  return db.recordedDays().filter((d) => d.symbols >= 20 && d.candles >= d.symbols * 60 && d.volume > 0).map((d) => d.day);
+}
+
+/** The newest learnable days with their candles, oldest first. Pauses between days so live prices and stops keep running. */
+export async function loadDays(db: Db, maxDays = DEFAULT_LEARN_DAYS): Promise<DayData[]> {
+  const out: DayData[] = [];
+  for (const day of learnableDays(db).slice(0, maxDays)) {
+    out.push({ day, symbols: db.loadDay(day) });
+    await new Promise<void>((r) => setImmediate(r));
+  }
+  return out.reverse();
 }
 
 /** Copies only what the Lab may change from the learned settings onto the live ones. Everything else (cash, loss cap, scanner...) stays as it is. */
@@ -109,19 +121,27 @@ export function registerLab(app: FastifyInstance, deps: LabDeps): void {
   });
 
   // ----- saved candles -----
-  app.get('/api/lab/days', async () => ({ days: db.recordedDays(), learnable: loadDays(db).map((d) => d.day) }));
+  app.get('/api/lab/days', async () => ({ days: db.recordedDays(), learnable: learnableDays(db) }));
 
   app.post('/api/lab/record', async () => ({ ok: true, shares: recordStore(db, store, LARGE) }));
 
   const importJob: Job<{ shares: number; days: number; failed: number }> = { status: 'idle' };
   app.post<{ Body: { days?: number } }>('/api/lab/import', async (req, reply) => {
     if (importJob.status === 'running') return reply.code(400).send(fail('An import is already running'));
-    const days = Math.min(30, Math.max(2, Number(req.body?.days ?? 10)));
+    const days = Math.min(190, Math.max(2, Number(req.body?.days) || 62));
     importJob.status = 'running';
     importJob.message = `Fetching about ${days} days for ${LARGE.length} shares…`;
     importJob.result = undefined;
-    void importHistory(feed, db, LARGE, days, { log: (m) => db.log('warn', m) })
-      .then((r) => { importJob.status = 'done'; importJob.result = r; importJob.message = `Saved ${r.days} days for ${r.shares} shares${r.failed ? ` (${r.failed} shares failed)` : ''}`; })
+    let lastError = '';
+    void importHistory(feed, db, LARGE, days, {
+      log: (m) => { lastError = m; db.log('warn', m); },
+      onShare: (done, total) => { importJob.message = `Downloading about ${days} days: ${done} of ${total} shares done…`; },
+    })
+      .then((r) => {
+        importJob.status = r.shares === 0 && r.failed ? 'error' : 'done';
+        importJob.result = r;
+        importJob.message = importJob.status === 'error' ? `Nothing was downloaded. ${lastError}` : `Saved ${r.days} days for ${r.shares} shares${r.failed ? ` (${r.failed} shares failed: run the download again to retry)` : ''}`;
+      })
       .catch((e: Error) => { importJob.status = 'error'; importJob.message = e.message; });
     return { ok: true };
   });
@@ -155,33 +175,39 @@ export function registerLab(app: FastifyInstance, deps: LabDeps): void {
   const ablationJob: Job<{ base: EvalResult; rows: AblationRow[] }> & { done?: number; total?: number } = { status: 'idle' };
   const optJob: Job<OptimizeResult> & { rounds: RoundLog[]; totalRounds: number; days: number } = { status: 'idle', rounds: [], totalRounds: 0, days: 0 };
 
-  app.post('/api/lab/ablation', async (_req, reply) => {
+  const wantedDays = (v: unknown) => Math.min(MAX_LEARN_DAYS, Math.max(1, Math.round(Number(v) || DEFAULT_LEARN_DAYS)));
+
+  app.post<{ Body: { days?: number } }>('/api/lab/ablation', async (req, reply) => {
     if (heavy) return reply.code(400).send(fail(`The ${heavy} test is still running`));
-    const days = loadDays(db);
-    if (days.length === 0) return reply.code(400).send(fail('No saved days to test yet. Record or import days first'));
+    const count = Math.min(wantedDays(req.body?.days), learnableDays(db).length);
+    if (count === 0) return reply.code(400).send(fail('No saved days to test yet. Record or import days first'));
     heavy = 'ablation';
     Object.assign(ablationJob, { status: 'running', startedAt: Date.now(), result: undefined, stop: false, message: undefined, done: 0, total: 0 });
-    void ablation(days, deps.settings.get(), (d, t) => { ablationJob.done = d; ablationJob.total = t; }, () => !!ablationJob.stop)
+    const settings = deps.settings.get();
+    void loadDays(db, count)
+      .then((days) => ablation(days, settings, (d, t) => { ablationJob.done = d; ablationJob.total = t; }, () => !!ablationJob.stop))
       .then((r) => { ablationJob.status = 'done'; ablationJob.result = r; })
       .catch((e: Error) => { ablationJob.status = 'error'; ablationJob.message = e.message; })
       .finally(() => { heavy = undefined; });
-    return { ok: true, days: days.length };
+    return { ok: true, days: count };
   });
   app.get('/api/lab/ablation', async () => ablationJob);
 
-  app.post<{ Body: { rounds?: number; variants?: number } }>('/api/lab/optimize', async (req, reply) => {
+  app.post<{ Body: { rounds?: number; variants?: number; days?: number } }>('/api/lab/optimize', async (req, reply) => {
     if (heavy) return reply.code(400).send(fail(`The ${heavy} test is still running`));
-    const days = loadDays(db);
-    if (days.length === 0) return reply.code(400).send(fail('No saved days to learn from yet. Record or import days first'));
+    const count = Math.min(wantedDays(req.body?.days), learnableDays(db).length);
+    if (count === 0) return reply.code(400).send(fail('No saved days to learn from yet. Record or import days first'));
     const rounds = Math.min(40, Math.max(1, Number(req.body?.rounds ?? 12)));
     const variants = Math.min(20, Math.max(2, Number(req.body?.variants ?? 6)));
     heavy = 'optimize';
-    Object.assign(optJob, { status: 'running', startedAt: Date.now(), result: undefined, stop: false, message: undefined, rounds: [], totalRounds: rounds, days: days.length });
-    void optimize(days, deps.settings.get(), { rounds, variants, shouldStop: () => !!optJob.stop, onRound: (log) => { optJob.rounds.push(log); } })
+    Object.assign(optJob, { status: 'running', startedAt: Date.now(), result: undefined, stop: false, message: undefined, rounds: [], totalRounds: rounds, days: count });
+    const settings = deps.settings.get();
+    void loadDays(db, count)
+      .then((days) => optimize(days, settings, { rounds, variants, shouldStop: () => !!optJob.stop, onRound: (log) => { optJob.rounds.push(log); } }))
       .then((r) => { optJob.status = 'done'; optJob.result = r; })
       .catch((e: Error) => { optJob.status = 'error'; optJob.message = e.message; })
       .finally(() => { heavy = undefined; });
-    return { ok: true, days: days.length };
+    return { ok: true, days: count };
   });
   app.get('/api/lab/optimize', async () => ({ ...optJob, result: optJob.result ? { ...optJob.result, settings: undefined } : undefined }));
   app.post('/api/lab/stop', async () => { ablationJob.stop = true; optJob.stop = true; return { ok: true }; });
