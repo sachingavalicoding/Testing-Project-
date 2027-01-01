@@ -71,10 +71,22 @@ export function summarise(symbol: string, items: NewsItem[], now = Date.now()): 
   return { symbol, score: Math.max(-4, Math.min(4, score)), items: recent.slice(0, 5), resultsSoon, fetchedAt: now };
 }
 
-/** Bad news or results around the corner: do not enter. */
-export function shouldBlock(n: NewsSummary): string | undefined {
-  if (n.score <= -2) return `bad news (score ${n.score}): ${n.items[0]?.title ?? ''}`;
-  if (n.resultsSoon) return 'results / board meeting news in the last 2 days';
+const CATALYSTS: Array<[RegExp, string]> = [
+  [RESULTS, 'Results / earnings'],
+  [/\b(wins?|bags?|secures?|bagged|won)\b.*\b(order|contract|deal)\b|\border (win|inflow)\b/i, 'Order win'],
+  [/\bupgrade[sd]?\b|target (price )?raised|\bbuy rating\b|\boverweight\b/i, 'Broker upgrade'],
+  [/\bdowngrade[sd]?\b|target (price )?cut|\bsell rating\b|\bunderweight\b/i, 'Broker downgrade'],
+  [/\bblock deal\b|\bbulk deal\b|stake (sale|buy)|\bOFS\b|promoter (buys|sells)/i, 'Block deal / stake change'],
+  [/\bdividend\b|\bbonus\b|\bbuyback\b|\bsplit\b/i, 'Dividend / bonus / buyback'],
+  [/\b(acquire|acquisition|merger|takeover|demerger)\b/i, 'Merger / acquisition'],
+  [/\b(sebi|rbi|probe|penalty|raid|ban|fine|lawsuit|notice)\b/i, 'Regulator / legal'],
+  [/\b(ceo|md|cfo|chairman)\b.*\b(resign|quits|steps down|appoint)/i, 'Management change'],
+  [/\b(approval|usfda|nod|licen[cs]e)\b/i, 'Approval'],
+];
+
+/** The kind of news behind a move, from the newest headline that matches a known kind. */
+export function catalystOf(items: NewsItem[]): { label: string; title: string } | undefined {
+  for (const i of items) for (const [re, label] of CATALYSTS) if (re.test(i.title)) return { label, title: i.title };
   return undefined;
 }
 

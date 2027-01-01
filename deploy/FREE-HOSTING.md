@@ -1,6 +1,6 @@
 # Put Stock IQ online for free (Oracle Cloud)
 
-Oracle Cloud's **Always Free** server is the only free option that fits this app: it stays on 24/7, keeps your data, and has a fixed IP (Upstox needs one for real orders). Render, Koyeb and similar free plans go to sleep when nobody is using them and lose the database, so the auto trader would stop. Railway and Fly.io no longer have a real free plan.
+Oracle Cloud's **Always Free** server is the only free option that fits this app: it stays on 24/7, keeps your data, and has a fixed IP. Render, Koyeb and similar free plans go to sleep when nobody is using them and lose the database, so the scanner and the paper trades would stop. Railway and Fly.io no longer have a real free plan.
 
 Takes about 30 minutes. You need a computer (a phone works too, just slower), an email, and a **Visa or Mastercard** debit/credit card for Oracle's check (they take a small refundable hold; RuPay cards are often refused). Nothing is charged as long as you use "Always Free" items.
 
@@ -46,6 +46,6 @@ Open `https://sachin-stockiq.duckdns.org` on your phone, log in, then Chrome men
 - **Keys and password live only in `/opt/stock-iq/.env` on the server.** Never put them in GitHub.
 - **Update to new code:** run `sudo bash setup.sh sachin-stockiq.duckdns.org` again. Your `.env` and trades stay.
 - **See what it's doing:** `sudo journalctl -u stock-iq -f` (Ctrl+C to stop watching).
-- **Real money** stays locked (`REAL_TRADING_ENABLED=false`). Before unlocking: register this server's Public IP as the static IP in Upstox, and get your brother's OK.
+- **No real orders.** The app only reads prices from Upstox and trades on paper. Old lines in .env such as `REAL_TRADING_ENABLED` or `DAILY_LOSS_CAP` are simply ignored.
 - Oracle can stop free servers that look idle (very low CPU) for 7 days, and this app is light, so it may count as idle. To avoid that, upgrade the account to **Pay As You Go** (Billing > Upgrade). Always Free items stay free; set a budget alert of ₹1 to be safe.
 - Phone (Termux) still works for paper trading if you don't want a server. See the main README.

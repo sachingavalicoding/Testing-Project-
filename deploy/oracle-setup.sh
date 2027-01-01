@@ -21,7 +21,7 @@ fi
 BRANCH="${BRANCH:-main}"
 APP_DIR=/opt/stock-iq
 APP_USER=stockiq
-# Keeps Node well inside a 1 GB server (the app needs about 150-300 MB, the learner included).
+# Keeps Node well inside a 1 GB server (the app needs about 150-250 MB).
 export NODE_OPTIONS="--max-old-space-size=512"
 
 if [ "$(id -u)" != "0" ]; then echo "Run with sudo:  sudo bash $0 your-name.duckdns.org"; exit 1; fi
