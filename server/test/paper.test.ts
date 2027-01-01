@@ -117,7 +117,31 @@ describe('IdeaService', () => {
     expect(p.closed[0].status).toBe('won');
     expect(p.closed[0].best).toBe(true);
     expect(p.report.all.winRate).toBe(100);
+    expect(svc.state().results.all.trades).toBe(1);
     // A restart reads waiting and open ideas back from the database
     expect(new IdeaService({ db, store, feed: { name: 'test', getCandles: async () => [] }, settings: () => settings, symbols: ['TEST'], demo: false }).paper().closed).toHaveLength(1);
+  });
+});
+
+describe('Paper trade button', () => {
+  it('opens a waiting idea at the live price, and refuses when the market is closed', async () => {
+    const { candles, quote: q, now } = orbDay();
+    const db = new Db(':memory:');
+    const store = new MarketStore();
+    store.update([{ ...q, ts: now - 1000 }]);
+    store.seedCandles('TEST', candles);
+    let clock = now;
+    const settings = { ...defaultSettings(30000, 200), minScore: 0 };
+    const svc = new IdeaService({ db, store, feed: { name: 'test', getCandles: async () => [] }, settings: () => settings, symbols: ['TEST'], demo: false, now: () => clock });
+    await svc.scanIntraday(now);
+    const id = svc.state().intraday[0].id;
+    clock = at('16:00');
+    expect(() => svc.takeNow(id)).toThrow(/market is closed/);
+    clock = now + 5000;
+    const t = svc.takeNow(id);
+    expect(t.status).toBe('open');
+    expect(t.fillPrice).toBe(100.98);
+    expect(t.manual).toBe(true);
+    expect(() => svc.takeNow(id)).toThrow(/already taken/);
   });
 });

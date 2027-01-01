@@ -8,32 +8,22 @@ export interface Idea {
   news: { mood: number; catalyst?: { label: string; title: string }; resultsSoon: boolean; items: NewsItem[]; available: boolean };
   validUntil: number; maxHoldDays: number; status: IdeaStatus; best: boolean; demo: boolean;
   fillPrice?: number; fillTs?: number; exitPrice?: number; exitTs?: number; exitReason?: string; charges?: number; netPnl?: number; r?: number;
-  daysHeld?: number; ltp?: number; openPnl?: number;
+  daysHeld?: number; ltp?: number; openPnl?: number; manual?: boolean;
 }
 export interface IdeasState {
-  best: Idea | null; bestMinScore: number; intraday: Idea[]; swing: Idea[]; doneToday: Idea[]; marketPct: number;
+  best: Idea | null; bestMinScore: number; intraday: Idea[]; swing: Idea[]; finished: Idea[]; marketPct: number;
+  results: { all: Summary; best: Summary; open: number };
   lastIntradayScan: number; lastSwingScan: number; historyLoaded: number; rejects: { symbol: string; setup: string; why: string }[]; demo: boolean;
 }
 export interface Summary {
   trades: number; wins: number; losses: number; winRate: number; net: number; charges: number; avgWin: number; avgLoss: number;
   profitFactor: number | null; expectancyR: number; maxDrawdown: number;
 }
-export interface Report {
-  all: Summary; best: Summary; intraday: Summary; swing: Summary;
-  bySetup: Array<Summary & { setup: string; name: string }>;
-  byDay: Array<{ day: string; trades: number; net: number }>;
-  equity: Array<{ ts: number; total: number }>;
-}
-export interface Paper { open: Idea[]; closed: Idea[]; report: Report; demo: boolean }
 export interface Status {
   feed: string; feedError?: string; feedWanted?: 'upstox' | 'mock'; upstoxState: 'not_configured' | 'logged_out' | 'ok' | 'expired';
   marketOpen: boolean; paperOnly: true; quotes: number;
 }
-export interface Settings {
-  capital: number; riskPerTrade: number; swingRiskPerTrade: number; intradayLeverage: number; minScore: number; bestMinScore: number; allowShorts: boolean; paperAuto: boolean;
-}
 export interface Candle { t: number; o: number; h: number; l: number; c: number; v: number }
-export interface EventRow { id: number; ts: number; level: string; message: string }
 
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const r = await fetch(path, {
@@ -46,7 +36,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   return json as T;
 }
 export const get = <T,>(path: string) => send<T>('GET', path);
-export const put = <T,>(path: string, body: unknown) => send<T>('PUT', path, body);
+export const post = <T,>(path: string, body?: unknown) => send<T>('POST', path, body);
 
 export const rupee = (n: number) => `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 export const signed = (n: number) => `${n > 0 ? '+' : ''}${rupee(n)}`;

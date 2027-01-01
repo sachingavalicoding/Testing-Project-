@@ -19,3 +19,6 @@ export const NIFTY_100: readonly string[] = [
   'RECLTD', 'SHREECEM', 'SIEMENS', 'SWIGGY', 'TATAPOWER', 'TORNTPHARM', 'TVSMOTOR', 'UNITDSPR',
   'VBL', 'VEDL', 'ZYDUSLIFE', 'MOTHERSON', 'BAJAJHFL',
 ];
+
+/** Nifty 50: the first part of the list above. */
+export const NIFTY_50: readonly string[] = NIFTY_100.slice(0, 50);

@@ -13,7 +13,7 @@ import { seedHistory } from './market/seed.ts';
 import { MarketStore } from './market/store.ts';
 import { UpstoxFeed } from './market/upstoxFeed.ts';
 import { NewsService } from './news/news.ts';
-import { defaultSettings, loadSettings, saveSettings, validateSettings, type AppSettings } from './settings.ts';
+import { defaultSettings } from './settings.ts';
 import { UNIVERSE } from './universe/index.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +33,8 @@ if (config.upstox.apiKey) {
   };
 }
 
-let settings: AppSettings = loadSettings(db, defaultSettings(config.paper.capital, config.paper.riskPerTrade));
+// Paper settings are fixed (from .env): every idea uses the same risk, so results compare fairly.
+const settings = defaultSettings(config.paper.capital, config.paper.riskPerTrade);
 const feed: PriceFeed = config.feed === 'upstox' && upstox ? new UpstoxFeed(upstox) : new MockFeed();
 const news = new NewsService();
 const ideas = new IdeaService({ db, store, feed, news, settings: () => settings, symbols: UNIVERSE, demo: feed.name === 'mock' });
@@ -54,15 +55,6 @@ const app = await buildApp({
   appPassword: config.appPassword || undefined,
   db, store, feed, upstox, ideas, news,
   feedWanted: config.feed,
-  settings: {
-    get: () => settings,
-    update(input: unknown) {
-      settings = validateSettings(input, settings);
-      saveSettings(db, settings);
-      db.log('info', 'Settings saved');
-      return settings;
-    },
-  },
   clientDist: [resolve(here, '../../client/dist'), resolve(here, '../../app-build')].find((d) => existsSync(resolve(d, 'index.html'))),
 });
 await app.listen({ port: config.port, host: '0.0.0.0' });

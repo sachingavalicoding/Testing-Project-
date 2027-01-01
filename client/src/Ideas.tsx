@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Chart, { type Timeframe } from './Chart.tsx';
-import { date, pnlColor, rupee, SETUP_NAMES, signed, time, type Idea, type IdeasState } from './api.ts';
+import { date, pnlColor, post, rupee, SETUP_NAMES, signed, time, type Idea, type IdeasState, type Summary } from './api.ts';
 
 const STATUS: Record<Idea['status'], [string, string]> = {
   waiting: ['Waiting for entry', 'bg-slate-800 text-slate-300'],
@@ -20,15 +20,19 @@ export function StatusBadge({ i }: { i: Idea }) {
 const sideText = (i: Idea) => (i.side === 'long' ? 'BUY' : 'SELL SHORT');
 const scoreCls = (s: number) => (s >= 75 ? 'bg-green-400/20 text-green-300' : s >= 65 ? 'bg-sky-500/20 text-sky-300' : 'bg-slate-800 text-slate-300');
 
+type Filter = 'all' | 'intraday' | 'swing' | 'taken' | 'finished';
+const FILTERS: [Filter, string][] = [['all', 'All ideas'], ['intraday', 'Intraday'], ['swing', 'Swing ≤10 days'], ['taken', 'On paper'], ['finished', 'Finished']];
+
 export default function Ideas({ s }: { s: IdeasState }) {
-  const count = s.intraday.length + s.swing.length;
+  const [f, setF] = useState<Filter>('all');
+  const live = [...s.intraday, ...s.swing].sort((a, b) => b.score - a.score).filter((i) => i.id !== s.best?.id);
+  const shown =
+    f === 'finished' ? s.finished
+      : f === 'taken' ? [...(s.best ? [s.best] : []), ...live].filter((i) => i.status === 'open')
+        : live.filter((i) => f === 'all' || i.kind === f);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2 text-xs text-slate-400">
-        <span className="rounded-full bg-slate-900 px-2.5 py-1">Market (median Nifty 100 share): <b className={pnlColor(s.marketPct)}>{s.marketPct > 0 ? '+' : ''}{s.marketPct}%</b></span>
-        <span className="rounded-full bg-slate-900 px-2.5 py-1">Intraday scan: {s.lastIntradayScan ? time(s.lastIntradayScan) : 'market closed'}</span>
-        <span className="rounded-full bg-slate-900 px-2.5 py-1">Swing scan: {s.lastSwingScan ? `${date(s.lastSwingScan)} ${time(s.lastSwingScan)}` : s.historyLoaded ? 'soon' : 'waiting for daily history'}</span>
-      </div>
+      <Results r={s.results.all} best={s.results.best} open={s.results.open} />
 
       <section>
         <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-slate-500">Best idea now</h2>
@@ -36,37 +40,50 @@ export default function Ideas({ s }: { s: IdeasState }) {
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-400">
             <div className="text-base font-bold text-slate-200">No strong idea right now</div>
             No idea waiting for its entry scores {s.bestMinScore} or more. Not trading is a fine choice: the scanner checks again every minute in market hours.
-            {count > 0 && <> Weaker ideas are listed below.</>}
           </div>
         )}
       </section>
 
-      <Section title="Intraday ideas" note="Same day only. Out by 15:15." ideas={s.intraday.filter((i) => i.id !== s.best?.id)} empty="No intraday ideas yet. They come between 09:30 and 14:30." />
-      <Section title="Swing ideas" note="Bought for delivery, held up to 10 trading days." ideas={s.swing.filter((i) => i.id !== s.best?.id)} empty="No swing ideas now. The swing scan runs on the daily charts after the close." />
-
-      {s.doneToday.length > 0 && (
-        <section>
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-slate-500">Finished today</h2>
-          <div className="space-y-1.5">{s.doneToday.map((i) => <IdeaCard key={i.id} i={i} />)}</div>
-        </section>
-      )}
-
-      {s.rejects.length > 0 && (
-        <details className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-400">
-          <summary className="cursor-pointer font-semibold text-slate-300">Checked and skipped in the last scan ({s.rejects.length})</summary>
-          <ul className="mt-2 space-y-1">{s.rejects.map((r, k) => <li key={k}><b>{r.symbol}</b> {r.setup}: {r.why}</li>)}</ul>
-        </details>
-      )}
+      <section>
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {FILTERS.map(([k, label]) => (
+            <button key={k} onClick={() => setF(k)} className={`rounded-full px-3 py-1 text-xs ${f === k ? 'bg-sky-700 font-bold text-white' : 'bg-slate-900 text-slate-400'}`}>{label}</button>
+          ))}
+          <span className="ml-auto self-center text-[11px] text-slate-500">Market {s.marketPct > 0 ? '+' : ''}{s.marketPct}% · scanned {s.lastIntradayScan ? time(s.lastIntradayScan) : s.lastSwingScan ? time(s.lastSwingScan) : '-'}</span>
+        </div>
+        {shown.length ? (
+          <div className="grid gap-2 md:grid-cols-2">{shown.map((i) => <IdeaCard key={i.id} i={i} />)}</div>
+        ) : (
+          <p className="text-sm text-slate-500">{f === 'finished' ? 'No finished ideas yet.' : f === 'taken' ? 'Nothing on paper right now.' : 'No ideas here right now. Intraday ideas come between 09:30 and 14:30; swing ideas after the close.'}</p>
+        )}
+      </section>
     </div>
   );
 }
 
-function Section({ title, note, ideas, empty }: { title: string; note: string; ideas: Idea[]; empty: string }) {
+function Results({ r, best, open }: { r: Summary; best: Summary; open: number }) {
+  const verdict = r.trades < 30 ? `Too early to judge (${r.trades} of 30 closed trades)` : r.net > 0 && r.expectancyR > 0 ? 'Doing well on paper so far' : 'Not doing well on paper so far';
+  const cls = r.trades < 30 ? 'text-slate-300' : r.net > 0 && r.expectancyR > 0 ? 'text-green-400' : 'text-red-400';
   return (
-    <section>
-      <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-slate-500">{title} <span className="normal-case tracking-normal text-slate-600">· {note}</span></h2>
-      {ideas.length ? <div className="space-y-1.5">{ideas.map((i) => <IdeaCard key={i.id} i={i} />)}</div> : <p className="text-sm text-slate-500">{empty}</p>}
+    <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
+      <div className={`mb-2 text-sm font-bold ${cls}`}>Paper results: {verdict}</div>
+      <div className="grid grid-cols-4 gap-2 text-center">
+        <Mini label="Closed" value={`${r.trades}`} />
+        <Mini label="Win rate" value={r.trades ? `${r.winRate}%` : '-'} />
+        <Mini label="Net after charges" value={signed(r.net)} cls={pnlColor(r.net)} />
+        <Mini label="Open now" value={`${open}`} />
+      </div>
+      {best.trades > 0 && <div className="mt-2 text-[11px] text-slate-500">Only the #1 ideas: {best.trades} closed, {best.winRate}% won, <span className={pnlColor(best.net)}>{signed(best.net)}</span> after charges.</div>}
     </section>
+  );
+}
+
+function Mini({ label, value, cls = '' }: { label: string; value: string; cls?: string }) {
+  return (
+    <div className="rounded-lg bg-slate-950/60 p-1.5">
+      <div className="text-[9px] uppercase tracking-wider text-slate-500">{label}</div>
+      <div className={`num text-sm font-extrabold ${cls}`}>{value}</div>
+    </div>
   );
 }
 
@@ -93,6 +110,13 @@ export function IdeaCard({ i, hero = false }: { i: Idea; hero?: boolean }) {
           {i.ltp !== undefined && <div className="text-slate-500">Now {i.ltp.toFixed(2)}</div>}
         </div>
       </button>
+      {!open && (
+        <div className="num flex justify-between border-t border-slate-800/60 px-3 py-1.5 text-xs text-slate-400">
+          <span>Stop <b className="text-red-400">{i.stop.toFixed(2)}</b></span>
+          <span>Target <b className="text-green-400">{i.target.toFixed(2)}</b></span>
+          <span>{i.rr}:1 · risk {rupee(i.riskRs)}</span>
+        </div>
+      )}
 
       {open && (
         <div className="space-y-3 border-t border-slate-800 p-3 text-sm">
@@ -108,9 +132,11 @@ export function IdeaCard({ i, hero = false }: { i: Idea; hero?: boolean }) {
           </div>
           <p className="text-[11px] text-slate-500">Money shown after all Upstox charges. Risk per share {risk.toFixed(2)}. {i.kind === 'intraday' ? `Entry valid until ${time(i.validUntil)}.` : `Entry valid until ${date(i.validUntil)} close.`}</p>
 
+          {i.status === 'waiting' && <TakeButton i={i} />}
+
           {(i.status !== 'waiting') && (
             <div className="rounded-lg bg-slate-950/60 p-2 text-xs">
-              {i.fillPrice !== undefined && <div>Paper entry {i.fillPrice.toFixed(2)} at {i.fillTs ? `${date(i.fillTs)} ${time(i.fillTs)}` : ''}{i.daysHeld && i.kind === 'swing' ? ` · day ${i.daysHeld} of 10` : ''}</div>}
+              {i.fillPrice !== undefined && <div>Paper entry{i.manual ? ' (taken by hand)' : ''} {i.fillPrice.toFixed(2)} at {i.fillTs ? `${date(i.fillTs)} ${time(i.fillTs)}` : ''}{i.daysHeld && i.kind === 'swing' ? ` · day ${i.daysHeld} of 10` : ''}</div>}
               {i.status === 'open' && i.openPnl !== undefined && <div>Open now: <b className={pnlColor(i.openPnl)}>{signed(i.openPnl)}</b> (before charges)</div>}
               {i.exitPrice !== undefined && <div>Exit {i.exitPrice.toFixed(2)}: {i.exitReason}. Net after charges <b className={pnlColor(i.netPnl ?? 0)}>{signed(i.netPnl ?? 0)}</b> ({(i.r ?? 0) > 0 ? '+' : ''}{i.r}R), charges {rupee(i.charges ?? 0)}</div>}
               {i.exitPrice === undefined && i.exitReason && <div>{i.exitReason}</div>}
@@ -134,6 +160,9 @@ export function IdeaCard({ i, hero = false }: { i: Idea; hero?: boolean }) {
             </ul>
           </div>
 
+          <details className="rounded-lg border border-slate-800 p-2">
+          <summary className="cursor-pointer text-xs font-bold text-sky-400">Score breakdown, when the idea is wrong, and chart</summary>
+          <div className="mt-2 space-y-3">
           <div>
             <div className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-500">Score {i.score} / 100</div>
             <div className="space-y-1">
@@ -153,8 +182,29 @@ export function IdeaCard({ i, hero = false }: { i: Idea; hero?: boolean }) {
           </div>
 
           <MiniChart i={i} />
+          </div>
+          </details>
         </div>
       )}
+    </div>
+  );
+}
+
+function TakeButton({ i }: { i: Idea }) {
+  const [state, setState] = useState<string>();
+  const take = async () => {
+    setState('…');
+    try {
+      await post(`/api/ideas/${encodeURIComponent(i.id)}/take`);
+      setState('Taken on paper at the live price.');
+    } catch (e) {
+      setState((e as Error).message);
+    }
+  };
+  return (
+    <div>
+      <button onClick={take} className="w-full rounded-lg bg-sky-700 py-2 text-sm font-bold text-white">Paper trade now {i.ltp !== undefined ? `at about ${i.ltp.toFixed(2)}` : ''}</button>
+      <p className="mt-1 text-[11px] text-slate-500">{state ?? `Paper only. Without a tap, the app takes it by itself when the price trades ${i.side === 'long' ? 'above' : 'below'} ${i.entry.toFixed(2)}.`}</p>
     </div>
   );
 }
