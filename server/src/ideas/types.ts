@@ -79,6 +79,8 @@ export interface Idea {
   /** Made from demo (mock) prices: kept apart from real results */
   demo: boolean;
   // ---- paper trade
+  /** Taken by hand with the Paper trade button (at the live price, not at the entry) */
+  manual?: boolean;
   fillPrice?: number;
   fillTs?: number;
   exitPrice?: number;

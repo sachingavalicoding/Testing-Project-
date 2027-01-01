@@ -5,8 +5,9 @@ import { UpstoxClient } from '../src/broker/upstoxClient.ts';
 import { UNIVERSE } from '../src/universe/index.ts';
 
 describe('universe', () => {
-  it('Nifty 100 has 100 unique symbols', () => {
-    expect(new Set(UNIVERSE).size).toBe(100);
+  it('the scanner looks at the 50 unique Nifty 50 shares', () => {
+    expect(new Set(UNIVERSE).size).toBe(50);
+    expect(UNIVERSE).toContain('RELIANCE');
   });
 });
 

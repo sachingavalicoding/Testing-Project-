@@ -273,13 +273,15 @@ export class IdeaService {
     const s = this.d.settings();
     const live = this.liveIdeas();
     const today = istDate(this.now());
-    const todays = this.d.db.recentIdeas(this.d.demo, 200).filter((i) => i.day === today && i.status !== 'waiting' && i.status !== 'open');
+    const finished = this.d.db.recentIdeas(this.d.demo, 200).filter((i) => i.status !== 'waiting' && i.status !== 'open' && (i.fillTs !== undefined || i.day === today)).slice(0, 40);
+    const closed = this.d.db.closedIdeas(this.d.demo);
     return {
       best: this.best() ?? null,
       bestMinScore: s.bestMinScore,
       intraday: live.filter((i) => i.kind === 'intraday'),
       swing: live.filter((i) => i.kind === 'swing'),
-      doneToday: todays,
+      finished,
+      results: { all: summarise(closed), best: summarise(closed.filter((i) => i.best)), open: live.filter((i) => i.status === 'open').length },
       marketPct: this.marketPct(),
       lastIntradayScan: this.lastIntradayScan,
       lastSwingScan: this.lastSwingScan,
@@ -287,6 +289,29 @@ export class IdeaService {
       rejects: this.lastRejects,
       demo: this.d.demo,
     };
+  }
+
+  /** Paper trade a waiting idea now at the live price (the stop and target stay as planned). */
+  takeNow(id: string): Idea {
+    const i = this.live.get(id);
+    if (!i) throw new Error('This idea is no longer waiting');
+    if (i.status !== 'waiting') throw new Error('This idea is already taken on paper');
+    const now = this.now();
+    if (!this.d.demo && !inMarketHours(now)) throw new Error('The market is closed: paper trades can only start between 09:15 and 15:30');
+    const q = this.d.store.quote(i.symbol);
+    if (!q) throw new Error(`No live price for ${i.symbol} yet`);
+    const long = i.side === 'long';
+    if (long ? q.ltp <= i.stop || q.ltp >= i.target : q.ltp >= i.stop || q.ltp <= i.target) throw new Error('The price is already past the stop or the target: this idea no longer works');
+    i.status = 'open';
+    i.fillPrice = q.ltp;
+    i.fillTs = now;
+    i.daysHeld = 1;
+    i.lastDay = istDate(now);
+    i.manual = true;
+    i.ltp = q.ltp;
+    this.d.db.log('info', `Paper ${long ? 'buy' : 'short'} ${i.qty} ${i.symbol} at ${q.ltp} (taken by hand)`);
+    this.d.db.saveIdea(i);
+    return i;
   }
 
   paper() {

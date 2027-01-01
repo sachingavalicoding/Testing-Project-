@@ -1,6 +1,6 @@
 import type { Candle, Quote } from '../types.ts';
 import type { PriceFeed } from './feed.ts';
-import { UNIVERSE } from '../universe/index.ts';
+import { KNOWN } from '../universe/index.ts';
 
 /** Small deterministic random generator so the same symbol always starts at the same price. */
 function seeded(seed: number) {
@@ -29,7 +29,7 @@ export class MockFeed implements PriceFeed {
   private state = new Map<string, Quote>();
   private rand = seeded(Date.now());
   private onQuotes: ((q: Quote[]) => void) | undefined;
-  private readonly known = new Set(UNIVERSE);
+  private readonly known = new Set(KNOWN);
 
   constructor(private readonly intervalMs = 1000) {}
 

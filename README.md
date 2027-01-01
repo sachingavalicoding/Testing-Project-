@@ -1,6 +1,6 @@
 # Stock IQ: idea scanner for Indian shares (paper only)
 
-Stock IQ scans the **Nifty 100** shares and gives **well-defined trade ideas**: intraday (same day) and swing (held up to 10 trading days).
+Stock IQ scans the **Nifty 50** shares and gives **well-defined trade ideas**: intraday (same day) and swing (held up to 10 trading days).
 Every idea has an **entry, stop and target**, the **reasons in plain words**, the **news / catalyst** behind it, and a **score out of 100**, so the
 single best idea is clear. Every idea is then **taken on paper automatically** and followed to the end, and the app shows plainly whether
 the ideas are **winning or losing**: win rate, net profit after all charges, and results per setup.
@@ -11,38 +11,17 @@ the ideas are **winning or losing**: win rate, net profit after all charges, and
 > at least 30 to 50 closed trades before trusting any setup.
 
 ## What it does
-**Ideas tab**
-- **Best idea now**: the highest-scored idea that is still waiting for its entry, if it scores at least the "best idea" minimum (65 by default). If none does, it says **"No strong idea right now"**.
-- **Intraday ideas** (09:30 to 14:30, checked every minute, out by 15:15), long and short:
-  - Opening range breakout / breakdown (the 09:15-09:30 high or low)
-  - VWAP pullback in an uptrend / VWAP rejection in a downtrend
-  - Yesterday's high breakout / yesterday's low breakdown
-- **Swing ideas** (long only, delivery, checked on the daily charts after the close, at most 10 trading days):
-  - 20-day high breakout on volume in an uptrend
-  - Pullback to the 20-day average in an uptrend, then a green day
-- Each idea: entry (a trigger price: buy above / sell below), stop (under the structure, 1 to 2 ATR), target at 2R, reward to risk,
-  paper size, the loss at the stop and the gain at the target **after Upstox charges**, the reasons, the news headlines with links and the
-  kind of catalyst (results, order win, upgrade, block deal...), "the idea is wrong if", and a chart with the three lines.
-- **Score out of 100**: chart 75 (trend 25, volume 20, strength against the market 15, plan quality 15; swing: trend 30, volume/setup 15,
-  strength 15, plan 15), news 15, and that setup's own paper record 10 (neutral until it has 8 closed paper trades).
-- Filters: no longs when the market (median Nifty 100 share) is down more than 0.8%, no shorts when it is up more than 0.8%, no chasing
-  shares already 3.5% up/down, a long is dropped on clearly bad news (a short on clearly good news), a swing idea is dropped on fresh
-  results news (a gap could jump the stop), and an idea is dropped when charges would eat the reward.
+One screen of **idea cards**:
+- **Paper results** at the top: closed trades, win rate, net after charges, trades open now, and the results of only the #1 ideas. It says "too early to judge" until 30 trades have closed.
+- **Best idea now**: the highest-scored idea that is still waiting for its entry, if it scores at least 65. If none does, it says **"No strong idea right now"**.
+- **The idea cards**, with filters (All, Intraday, Swing, On paper, Finished). Tap a card to see it in full: entry, stop and target, reward to risk, paper size, the ₹ lost at the stop and won at the target **after Upstox charges**, the reasons, the news headlines and the kind of catalyst, the score breakdown, "the idea is wrong if", and a chart.
+- **Paper trade now** on any waiting card takes it on paper at the live price, for testing. Without a tap, every idea is taken on paper by itself when its entry trades.
 
-**Paper trading (automatic)**
-- Every idea is taken on paper by itself with the same risk (₹ lost at the stop, charges included), so results compare fairly.
-- Entry: when the live price trades through the entry. A jump of more than half the risk past the entry is **not chased** ("missed").
-  An idea that reaches its stop before the entry, or is not triggered in time (intraday 14:30, swing 3 trading days), **lapses**.
-- Exit: the target fills at the target (like a limit order); the stop fills at the live price (so a gap through the stop costs more,
-  as in real life); intraday trades close at 15:15; swing trades close on their 10th trading day at 15:20.
-- All Upstox charges are taken off (intraday and delivery rates, from upstox.com/brokerage-charges).
+Intraday setups (09:30 to 14:30, checked every minute, out by 15:15, long and short): opening range breakout/breakdown, VWAP pullback/rejection, yesterday's high/low break.
+Swing setups (long, delivery, at most 10 trading days, checked after the close): 20-day high breakout on volume, and a pullback to the 20-day average in an uptrend.
+Score out of 100: chart 75, news 15, and the setup's own paper record 10.
 
-**Paper results tab**
-- A plain verdict ("too early to judge" under 30 trades, then "doing well" or "not doing well" on paper).
-- Closed trades, win rate, net P&L after charges, profit factor, average result in R, worst fall, running total chart.
-- Results for **every idea** or **only the #1 ideas**, intraday vs swing, per setup, day by day, open trades live, and a CSV download.
-
-**Settings**: paper capital, risk per intraday idea and per swing idea, intraday leverage, minimum scores, shorts on/off, auto paper on/off. Activity log.
+Paper rules: a jump of more than half the risk past the entry is not chased. An idea lapses if it reaches its stop before the entry, or is not triggered in time (14:30 for intraday, 3 trading days for swing). Targets fill at the target price. Stops fill at the live price, so gaps cost extra. Intraday trades close at 15:15, swing trades on day 10. Every idea uses the same risk: `RISK_PER_TRADE` in .env for intraday (default ₹200), and ₹500 or more for swing.
 
 With `FEED=mock` the app runs on made-up demo prices; demo ideas and results are kept apart from real ones.
 
@@ -119,4 +98,4 @@ no chasing, lapses, square-off, 10-day swing exit, shorts), the results maths, t
 - `server/src/news/` headlines from Google News (free, no key) with a mood score and the catalyst kind.
 - `server/src/broker/` Upstox client (login and market data only, paced, retries 429).
 - `server/src/lib/` indicators, charges, tick size.
-- `client/src/` the web app (Ideas, Paper results, Settings).
+- `client/src/` the web app (one screen of idea cards).

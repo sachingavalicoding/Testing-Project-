@@ -93,7 +93,6 @@ describe('login API', () => {
     const ideas = new IdeaService({ db, store, feed, settings: () => settings, symbols: [], demo: true });
     const app = await buildApp({
       db, store, ideas, feed, upstox, feedWanted: 'upstox',
-      settings: { get: () => settings, update: () => settings },
     });
     return { app, db };
   };

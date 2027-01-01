@@ -6,14 +6,12 @@ import fastifyStatic from '@fastify/static';
 import type { Db } from './db/db.ts';
 import type { MarketStore } from './market/store.ts';
 import type { PriceFeed } from './market/feed.ts';
-import { inMarketHours, istDate } from './market/time.ts';
+import { inMarketHours } from './market/time.ts';
 import type { UpstoxClient } from './broker/upstoxClient.ts';
 import { saveToken } from './broker/tokenStore.ts';
 import type { Candle } from './types.ts';
-import type { AppSettings } from './settings.ts';
 import type { NewsService } from './news/news.ts';
 import type { IdeaService } from './ideas/service.ts';
-import { SETUPS } from './ideas/types.ts';
 import { registerAuth } from './auth.ts';
 
 export interface AppDeps {
@@ -24,7 +22,6 @@ export interface AppDeps {
   upstox?: UpstoxClient;
   /** What FEED= in .env asks for, so the app can say "keys missing" instead of silently showing demo prices. */
   feedWanted?: 'upstox' | 'mock';
-  settings: { get(): AppSettings; update(input: unknown): AppSettings };
   news?: NewsService;
   clientDist?: string;
   /** APP_PASSWORD: when set, every /api call needs the login cookie */
@@ -35,11 +32,6 @@ function page(title: string, text: string): string {
   const esc = (x: string) => x.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c] as string);
   return `<h2>${esc(title)}</h2><p>${esc(text)}</p><p><a href="/">Back to Stock IQ</a></p>`;
 }
-
-const csvCell = (v: unknown) => {
-  const s = v === undefined || v === null ? '' : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { db, store, feed, upstox, ideas } = deps;
@@ -65,35 +57,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   /** Ideas now: the single best one, intraday and swing lists, and today's finished ones. */
   app.get('/api/ideas', async () => ideas.state());
 
-  /** Paper results: open trades, closed trades and the report (win rate, net after charges, by setup, by day). */
-  app.get('/api/paper', async () => ideas.paper());
-
-  app.get('/api/setups', async () => Object.entries(SETUPS).map(([id, s]) => ({ id, ...s })));
-
-  /** Every closed paper trade as a spreadsheet file. */
-  app.get('/api/paper/export.csv', async (_req, reply) => {
-    const rows = ideas.paper().closed;
-    const cols = ['day', 'kind', 'side', 'symbol', 'setup', 'score', 'best', 'entry', 'stop', 'target', 'qty', 'fillPrice', 'exitPrice', 'status', 'exitReason', 'charges', 'netPnl', 'r', 'daysHeld'] as const;
-    const lines = [cols.join(','), ...rows.map((r) => cols.map((c) => csvCell(c === 'setup' ? SETUPS[r.setup].name : r[c])).join(','))];
-    reply.header('content-disposition', `attachment; filename="stock-iq-paper-${istDate()}.csv"`);
-    return reply.type('text/csv').send(lines.join('\n'));
-  });
-
-  app.get('/api/settings', async () => ({ settings: deps.settings.get() }));
-  app.put('/api/settings', async (req, reply) => {
+  /** Paper trade an idea now, at the live price (for testing; ideas are also taken by themselves when the entry trades). */
+  app.post<{ Params: { id: string } }>('/api/ideas/:id/take', async (req, reply) => {
     try {
-      return { ok: true, settings: deps.settings.update(req.body) };
+      return { ok: true, idea: ideas.takeNow(decodeURIComponent(req.params.id)) };
     } catch (e) {
       return reply.code(400).send(fail((e as Error).message));
     }
   });
-
-  app.get<{ Params: { symbol: string } }>('/api/news/:symbol', async (req) => {
-    const n = await deps.news?.get(req.params.symbol.toUpperCase());
-    return n ?? { symbol: req.params.symbol, score: 0, items: [], resultsSoon: false, fetchedAt: Date.now() };
-  });
-
-  app.get('/api/events', async () => db.recentEvents(100));
 
   const ensureQuote = async (symbol: string) => {
     if (!store.quote(symbol)) await feed.watch(symbol);
