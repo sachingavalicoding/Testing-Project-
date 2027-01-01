@@ -2,17 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { MarketStore } from '../src/market/store.ts';
 import { MockFeed } from '../src/market/mockFeed.ts';
 import { UpstoxClient } from '../src/broker/upstoxClient.ts';
-import { UpstoxBroker } from '../src/broker/upstoxBroker.ts';
-import { UNIVERSES } from '../src/universe/index.ts';
+import { UNIVERSE } from '../src/universe/index.ts';
 
 describe('universe', () => {
-  it('each list has 100 unique symbols', () => {
-    for (const u of Object.values(UNIVERSES)) expect(new Set(u.symbols).size, u.id).toBe(100);
-  });
-
-  it('lists do not overlap', () => {
-    const all = Object.values(UNIVERSES).flatMap((u) => [...u.symbols]);
-    expect(new Set(all).size).toBe(300);
+  it('Nifty 100 has 100 unique symbols', () => {
+    expect(new Set(UNIVERSE).size).toBe(100);
   });
 });
 
@@ -67,15 +61,14 @@ describe('UpstoxClient', () => {
       calls.push({ url, auth: (init.headers as Record<string, string>).Authorization });
       n++;
       if (n === 1) return new Response('{}', { status: 429 });
-      return new Response(JSON.stringify({ status: 'success', data: { required_margin: 200 } }), { status: 200 });
+      return new Response(JSON.stringify({ status: 'success', data: { ok: 1 } }), { status: 200 });
     }) as unknown as typeof fetch;
     const c = new UpstoxClient({ apiKey: 'k', apiSecret: 's', redirectUri: 'r', accessToken: 'TOKEN', minGapMs: 0 }, fakeFetch);
     c.setInstrumentKeys({ INFY: 'NSE_EQ|INE009A01021' });
-    const m = await new UpstoxBroker(c).getMargin('INFY', 1, 1000);
+    const m = await c.request<{ ok: number }>('GET', c.api('/v2/market-quote/quotes?instrument_key=x'));
     expect(calls).toHaveLength(2);
     expect(calls[1].auth).toBe('Bearer TOKEN');
-    expect(m.leverage).toBe(5);
-    expect(m.marginPerShare).toBe(200);
+    expect(m.ok).toBe(1);
   });
 
   it('builds the login URL from env values', () => {

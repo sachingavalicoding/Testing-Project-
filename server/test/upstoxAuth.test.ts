@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
-import { PaperBroker } from '../src/broker/paperBroker.ts';
 import { clearToken, loadToken, saveToken } from '../src/broker/tokenStore.ts';
 import { UpstoxClient } from '../src/broker/upstoxClient.ts';
-import { loadConfig } from '../src/config.ts';
 import { Db } from '../src/db/db.ts';
 import { MockFeed } from '../src/market/mockFeed.ts';
 import { MarketStore } from '../src/market/store.ts';
 import { nextTokenExpiry } from '../src/market/time.ts';
 import { UpstoxFeed } from '../src/market/upstoxFeed.ts';
 import { defaultSettings } from '../src/settings.ts';
-import { AutoTrader } from '../src/trading/autoTrader.ts';
+import { IdeaService } from '../src/ideas/service.ts';
 
 const unauthorized = (calls: string[]) =>
   (async (url: string) => {
@@ -87,15 +85,14 @@ describe('token store', () => {
 });
 
 describe('login API', () => {
-  const rules = { capital: 30000, dailyLossCap: 500, maxOpenPositions: 3, riskPerTrade: 200, maxDayMovePct: 3, squareOffTime: '15:15' };
   const make = async (upstox?: UpstoxClient) => {
     const db = new Db(':memory:');
     const store = new MarketStore();
-    const trader = new AutoTrader({ rules, db, store, paperBroker: new PaperBroker(() => 1), realAllowed: false, patterns: [] });
-    const settings = defaultSettings(loadConfig());
+    const settings = defaultSettings(30000, 200);
+    const feed = new MockFeed();
+    const ideas = new IdeaService({ db, store, feed, settings: () => settings, symbols: [], demo: true });
     const app = await buildApp({
-      db, store, trader, feed: new MockFeed(), upstox, feedWanted: 'upstox', patterns: [],
-      universe: { current: 'large', select: async () => undefined },
+      db, store, ideas, feed, upstox, feedWanted: 'upstox',
       settings: { get: () => settings, update: () => settings },
     });
     return { app, db };

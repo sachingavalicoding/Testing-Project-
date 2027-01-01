@@ -1,7 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 
 const API = 'https://api.upstox.com';
-const HFT = 'https://api-hft.upstox.com';
 const INSTRUMENTS_URL = 'https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz';
 
 /** logged_out: no token yet. ok: token in use. expired: Upstox rejected our token (401), log in again. */
@@ -153,10 +152,6 @@ export class UpstoxClient {
 
   api(path: string): string {
     return `${API}${path}`;
-  }
-
-  hft(path: string): string {
-    return `${HFT}${path}`;
   }
 }
 

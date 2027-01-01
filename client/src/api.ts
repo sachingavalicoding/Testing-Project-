@@ -1,58 +1,43 @@
-export interface Mover { symbol: string; ltp: number; changePct: number; volume: number }
-export interface Position {
-  symbol: string; mode: string; qty: number; entry: number; stop: number; highest: number;
-  pattern: string; reason: string; ltp: number; pnl: number; estimated: boolean; target?: number;
-  /** Auto entries: prices of target 1, 2, 3 and how many were reached. Target 1: stop to break-even. Target 2: stop to target 1 */
-  targets?: number[]; stage?: number; stop0?: number;
-  /** 'short' = sold first, to be bought back. Missing means long */
-  side?: 'long' | 'short';
-  /** What closing now would cost in charges. pnl is before charges, like a broker's screen */
-  charges?: number;
+export interface NewsItem { title: string; link: string; source: string; ts: number }
+export interface ScorePart { label: string; points: number; max: number; note: string }
+export type IdeaStatus = 'waiting' | 'open' | 'won' | 'lost' | 'timeout' | 'expired' | 'missed';
+export interface Idea {
+  id: string; day: string; createdAt: number; kind: 'intraday' | 'swing'; side: 'long' | 'short'; symbol: string; setup: string;
+  entry: number; stop: number; target: number; rr: number; qty: number; riskRs: number; rewardRs: number;
+  score: number; scoreParts: ScorePart[]; reasons: string[]; invalidIf: string[];
+  news: { mood: number; catalyst?: { label: string; title: string }; resultsSoon: boolean; items: NewsItem[]; available: boolean };
+  validUntil: number; maxHoldDays: number; status: IdeaStatus; best: boolean; demo: boolean;
+  fillPrice?: number; fillTs?: number; exitPrice?: number; exitTs?: number; exitReason?: string; charges?: number; netPnl?: number; r?: number;
+  daysHeld?: number; ltp?: number; openPnl?: number;
 }
-export interface PendingOrder { id: string; symbol: string; qty: number; limitPrice: number; stopPrice?: number; stopPct?: number; targetPrice?: number; mode: string }
-export interface Quote { symbol: string; ltp: number; prevClose: number; open: number; high: number; low: number; volume: number; ts: number }
+export interface IdeasState {
+  best: Idea | null; bestMinScore: number; intraday: Idea[]; swing: Idea[]; doneToday: Idea[]; marketPct: number;
+  lastIntradayScan: number; lastSwingScan: number; historyLoaded: number; rejects: { symbol: string; setup: string; why: string }[]; demo: boolean;
+}
+export interface Summary {
+  trades: number; wins: number; losses: number; winRate: number; net: number; charges: number; avgWin: number; avgLoss: number;
+  profitFactor: number | null; expectancyR: number; maxDrawdown: number;
+}
+export interface Report {
+  all: Summary; best: Summary; intraday: Summary; swing: Summary;
+  bySetup: Array<Summary & { setup: string; name: string }>;
+  byDay: Array<{ day: string; trades: number; net: number }>;
+  equity: Array<{ ts: number; total: number }>;
+}
+export interface Paper { open: Idea[]; closed: Idea[]; report: Report; demo: boolean }
 export interface Status {
-  mode: 'paper' | 'real';
-  running: boolean;
-  haltedReason?: string;
-  realAllowed: boolean;
-  realizedToday: number;
-  /** Open profit or loss before charges (like a broker) */
-  unrealized: number;
-  /** Open profit or loss after the charges of closing now (what the loss cap counts) */
-  unrealizedNet?: number;
-  /** Short selling is switched on in Settings */
-  allowShort?: boolean;
-  /** ...and possible right now (paper mode only) */
-  canShort?: boolean;
-  freeCash: number;
-  positions: Position[];
-  pending?: PendingOrder[];
-  rules: { capital: number; dailyLossCap: number; maxOpenPositions: number; riskPerTrade: number; maxDayMovePct: number; squareOffTime: string };
-  feed?: string;
-  feedError?: string;
-  upstoxLoggedIn?: boolean;
-  upstoxState?: 'not_configured' | 'logged_out' | 'ok' | 'expired';
-  feedWanted?: 'upstox' | 'mock';
-  realConfirmText?: string;
+  feed: string; feedError?: string; feedWanted?: 'upstox' | 'mock'; upstoxState: 'not_configured' | 'logged_out' | 'ok' | 'expired';
+  marketOpen: boolean; paperOnly: true; quotes: number;
 }
-export interface Trade {
-  id: number; day: string; mode: string; symbol: string; qty: number; entry_price: number; exit_price: number;
-  entry_ts: number; exit_ts: number; pattern: string; entry_reason: string; exit_reason: string; charges: number; net_pnl: number;
-  side?: 'long' | 'short';
+export interface Settings {
+  capital: number; riskPerTrade: number; swingRiskPerTrade: number; intradayLeverage: number; minScore: number; bestMinScore: number; allowShorts: boolean; paperAuto: boolean;
 }
 export interface Candle { t: number; o: number; h: number; l: number; c: number; v: number }
 export interface EventRow { id: number; ts: number; level: string; message: string }
 
-export async function get<T>(path: string): Promise<T> {
-  const r = await fetch(path);
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText);
-  return r.json() as Promise<T>;
-}
-
-export async function post<T>(path: string, body?: unknown): Promise<T> {
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const r = await fetch(path, {
-    method: 'POST',
+    method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -60,64 +45,16 @@ export async function post<T>(path: string, body?: unknown): Promise<T> {
   if (!r.ok) throw new Error(json.error ?? r.statusText);
   return json as T;
 }
+export const get = <T,>(path: string) => send<T>('GET', path);
+export const put = <T,>(path: string, body: unknown) => send<T>('PUT', path, body);
 
-export const rupee = (n: number) =>
-  `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-
-export interface EntryChecks { minScore: number; minVolumeRatio: number; minStopPct: number; maxStretchPct: number; candleStrength: number; roomToTarget: number; trendSlope: number; minAdx: number; macdConfirm: number; slowTrend: number; atrStopMult: number }
-export interface ListRules { maxDayMovePct: number; riskPerTrade: number; maxOpenPositions: number; targetPct: number; stopLossPct: number; checks: Partial<EntryChecks> }
-export interface AppSettings {
-  lists: Record<'large' | 'mid' | 'small', ListRules>;
-  dailyLossCap: number;
-  shortSelling: boolean;
-  paperCash: number;
-  capitalPerTrade: number;
-  entriesPerMinute: number;
-  requireAboveVwap: boolean;
-  newsFilter: boolean;
-  qualityGate: boolean;
-  minRewardRisk: number;
-  exitPlan: { enabled: boolean; t1: number; t2: number; t3: number };
-  minStopWidthPct: number;
-  entryChecks: EntryChecks;
-  /** Entry patterns switched off (the Lab learns which ones lose money) */
-  disabledPatterns: string[];
-  scanner: ScannerSettings;
-}
-export interface ScannerSettings {
-  enabled: boolean; watchlistSize: number; minScore: number; scanFrom: string; scanTo: string; noEntryFirstMinutes: number;
-  riskPerTrade: number; atrStopMult: number; minStopPct: number; maxStopPct: number; chopMovePct: number;
-  requireVolume: boolean; minVolumeRatio: number; blockChoppy: boolean; blockNearNews: boolean; blockAfterLossLimit: boolean; blockAveraging: boolean;
-  exitHelp: boolean; squareOffWarnMin: number; learn: boolean; learnMinTrades: number; learnMinWinRate: number;
-}
-export interface ScorePart { key: string; label: string; points: number; max: number; note: string }
-export interface TradePlan {
-  entryLow: number; entryHigh: number; stop: number; stopPct: number; stopHow: string; target1: number; target2: number;
-  rr1: number; rr2: number; qty: number; positionValue: number; riskAfterCharges: number; gain1AfterCharges: number; gain2AfterCharges: number;
-  atr: number; invalidIf: string[];
-}
-export interface ScannerPick { symbol: string; ltp: number; changePct: number; score: number; setup: string; setupLabel: string; parts: ScorePart[]; plan: TradePlan; reasons: string[] }
-export interface WatchItem { symbol: string; ltp: number; gapPct: number; score: number; why: string[]; liveScore?: number; setup?: string }
-export interface ScannerState {
-  enabled: boolean; phase?: string; phaseText?: string; market?: { text: string; choppy: boolean };
-  blocks?: string[]; noTrade?: boolean; noTradeWhy?: string[]; watchlist?: WatchItem[]; watchNote?: string;
-  picks?: ScannerPick[]; skipped?: { symbol: string; score: number; why: string }[]; disabledSetups?: string[];
-}
-export interface ExitAlert { level: 'info' | 'warn' | 'act'; code: string; text: string }
-export interface ExitHelp { enabled: boolean; items: { symbol: string; entry: number; ltp: number; qty: number; stop: number; alerts: ExitAlert[] }[] }
-export interface LearnRow { key: string; label: string; picks: number; taken: number; wins: number; losses: number; winRate: number; net: number; off?: boolean }
-export interface LearnStats { bySetup: LearnRow[]; byHour: LearnRow[]; off: string[] }
-
-export interface Pick {
-  symbol: string; ltp: number; changePct: number; aboveVwap?: boolean;
-  signals: { pattern: string; reason: string; score: number; stopPct: number }[];
-  news?: { score: number; resultsSoon: boolean; headlines: { title: string; source: string; link: string; ts: number }[] };
-  verdict: 'buy' | 'watch' | 'avoid'; why: string; score: number;
-}
-
-export async function del<T>(path: string): Promise<T> {
-  const r = await fetch(path, { method: 'DELETE' });
-  const json = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(json.error ?? r.statusText);
-  return json as T;
-}
+export const rupee = (n: number) => `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+export const signed = (n: number) => `${n > 0 ? '+' : ''}${rupee(n)}`;
+export const pnlColor = (n: number) => (n > 0 ? 'text-green-400' : n < 0 ? 'text-red-400' : 'text-slate-300');
+export const time = (ts: number) => new Date(ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+export const date = (ts: number) => new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+export const SETUP_NAMES: Record<string, string> = {
+  orb: 'Opening range breakout', orb_down: 'Opening range breakdown', vwap_pullback: 'VWAP pullback in uptrend',
+  vwap_rejection: 'VWAP rejection in downtrend', pdh_break: "Yesterday's high breakout", pdl_break: "Yesterday's low breakdown",
+  breakout_20d: '20-day high breakout', pullback_ema20: 'Pullback to 20-day average in uptrend',
+};

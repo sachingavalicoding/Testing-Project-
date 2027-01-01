@@ -3,7 +3,7 @@ import {
   CandlestickSeries, HistogramSeries, LineSeries, LineStyle, createChart,
   type IChartApi, type IPriceLine, type ISeriesApi, type Time, type UTCTimestamp,
 } from 'lightweight-charts';
-import { get, type Candle, type Position } from './api.ts';
+import { get, type Candle, type Idea } from './api.ts';
 import { aggregate, ema, vwapSeries } from './indicators.ts';
 
 export type Timeframe = '1m' | '5m' | '15m' | '1h' | 'D';
@@ -20,7 +20,7 @@ function timeOf(t: number, tf: Timeframe): Time {
   return (Math.floor(t / 1000) + IST) as UTCTimestamp;
 }
 
-export default function Chart({ symbol, tf, ind, position }: { symbol: string; tf: Timeframe; ind: Indicators; position?: Position }) {
+export default function Chart({ symbol, tf, ind, idea }: { symbol: string; tf: Timeframe; ind: Indicators; idea?: Idea }) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | undefined>(undefined);
   const series = useRef<
@@ -94,22 +94,22 @@ export default function Chart({ symbol, tf, ind, position }: { symbol: string; t
     }
   }, [raw, tf, ind, symbol]);
 
-  // Entry / stop / target lines for an open position in this share.
+  // Entry / stop / target lines of the idea.
   useEffect(() => {
     const s = series.current;
     if (!s) return;
     lines.current.forEach((l) => s.candle.removePriceLine(l));
     lines.current = [];
-    if (!position) return;
+    if (!idea) return;
     const add = (price: number, color: string, title: string) =>
       lines.current.push(s.candle.createPriceLine({ price, color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title }));
-    add(position.entry, '#4c9aff', `Buy ${position.qty}`);
-    add(position.stop, DOWN, 'Stop');
-    if (position.target) add(position.target, UP, 'Target');
-  }, [position?.entry, position?.stop, position?.target, position?.qty, symbol, raw.length > 0]);
+    add(idea.entry, '#4c9aff', idea.side === 'long' ? 'Entry (buy above)' : 'Entry (sell below)');
+    add(idea.stop, DOWN, 'Stop');
+    add(idea.target, UP, 'Target');
+  }, [idea?.entry, idea?.stop, idea?.target, symbol, raw.length > 0]);
 
   return (
-    <div className="relative h-full min-h-[320px]">
+    <div className="relative h-[320px]">
       {error && <div className="absolute left-2 top-2 z-10 rounded bg-red-900/70 px-2 py-1 text-xs">{error}</div>}
       <div ref={box} className="absolute inset-0" />
     </div>
