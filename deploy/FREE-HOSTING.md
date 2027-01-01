@@ -7,14 +7,14 @@ Takes about 30 minutes. You need a computer (a phone works too, just slower), an
 ## 1. Make the free server
 1. Sign up at https://signup.cloud.oracle.com. Home region: **India West (Mumbai)**. (You can't change it later.)
 2. Menu > **Compute > Instances > Create instance**.
-   - Image: **Ubuntu 24.04**.
-   - Shape: **VM.Standard.A1.Flex** (ARM, 1 OCPU, 6 GB) if available, otherwise **VM.Standard.E2.1.Micro**. Both say "Always Free eligible".
+   - Image: **Oracle Linux 9** (the default, login user `opc`) or **Ubuntu 24.04** (login user `ubuntu`). The setup script works on both.
+   - Shape: **VM.Standard.A1.Flex** (ARM, 1 OCPU, 6 GB) if available, otherwise **VM.Standard.E2.1.Micro** (1 GB). Both say "Always Free eligible". 1 GB is enough: the script adds swap (up to about 4 GB in total) and caps Node's memory, and the web app comes ready-built, so nothing heavy is built on the server.
    - SSH keys: **Save private key** (download it, keep it safe).
    - Click **Create**. Copy the **Public IP address** when it is running.
    - If it says "Out of capacity", try again later or pick the Micro shape.
 3. Open the web ports: on the instance page click the **Subnet** > **Default Security List** > **Add Ingress Rules**: Source CIDR `0.0.0.0/0`, TCP, destination port `80,443`. Save.
 
-## 2. Free web address (needed for HTTPS and the Upstox login)
+## 2. Free web address (for HTTPS; you can skip this and add it later)
 1. Go to https://www.duckdns.org, sign in with Google.
 2. Make a name, e.g. `sachin-stockiq`, put the server's **Public IP** in the "current ip" box, click **update ip**.
    Your address is now `sachin-stockiq.duckdns.org`.
@@ -22,14 +22,16 @@ Takes about 30 minutes. You need a computer (a phone works too, just slower), an
 ## 3. Install the app (one command)
 Connect to the server with the key you saved. On a Windows/Mac/Linux computer open a terminal (on the phone: Termux, `pkg install openssh`, and copy the key into Termux):
 ```bash
-ssh -i path/to/your-key.key ubuntu@YOUR_PUBLIC_IP
+ssh -i path/to/your-key.key opc@YOUR_PUBLIC_IP      # Ubuntu image: ubuntu@YOUR_PUBLIC_IP
 ```
 Then run (put your own DuckDNS name):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/sachingavalicoding/Testing-Project-/main/deploy/oracle-setup.sh -o setup.sh
 sudo bash setup.sh sachin-stockiq.duckdns.org
 ```
-It installs everything, starts the app, turns on HTTPS, and prints an **app password**. Write it down.
+No web name yet? Run `sudo bash setup.sh` with nothing after it: the app opens at `http://YOUR_PUBLIC_IP` (no HTTPS). Run it again with the name later to switch to HTTPS.
+
+It installs everything, opens the server firewall, starts the app, turns on HTTPS, and prints an **app password**. Write it down.
 
 Open `https://sachin-stockiq.duckdns.org` on your phone, log in, then Chrome menu > **Add to Home screen**.
 
